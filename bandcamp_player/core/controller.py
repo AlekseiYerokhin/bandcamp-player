@@ -101,8 +101,10 @@ class Controller(QObject):
         self.window.search_finished()
 
         if not success:
-            self.window.show_search_results()
-            self.window.show_search_placeholder(error or "Search failed")
+            self.window.show_search_error(
+                error or "Search failed",
+                self._retry_search,
+            )
             return
 
         self._search_results = {'album': [], 'track': [], 'artist': []}
@@ -179,7 +181,10 @@ class Controller(QObject):
         if success:
             self._display_album(data)
         else:
-            self.window.show_status(error or "Failed to load album")
+            self.window.show_tracklist_error(
+                error or "Failed to load album",
+                self._retry_album,
+            )
 
     def _on_album_refresh(
         self,
@@ -216,7 +221,26 @@ class Controller(QObject):
         if success:
             self._display_artist_discography(data)
         else:
-            self.window.show_status(error or "Failed to load artist")
+            self.window.show_discography_error(
+                error or "Failed to load artist",
+                self._retry_artist,
+            )
+
+    def _retry_search(self):
+        self._on_search_requested(self._last_query)
+
+    def _retry_album(self):
+        if self._current_band_id is None or self._current_tralbum_id is None:
+            return
+        self._on_album_clicked(
+            self._current_band_id,
+            self._current_tralbum_id,
+            self._current_tralbum_type,
+        )
+
+    def _retry_artist(self):
+        if self._current_band_id is not None:
+            self._on_artist_clicked(self._current_band_id)
 
     def _display_album(self, data: dict):
         album_title = data.get('title', 'Unknown Album')
@@ -228,7 +252,6 @@ class Controller(QObject):
 
         art_id = data.get('art_id')
         self._current_art_url = BandcampAPI.image_url(art_id, "16") if art_id else ""
-        self.window.set_album_cover(self._current_art_url)
 
         track_list = data.get('tracks', [])
         self._view_tracks = []
@@ -251,6 +274,7 @@ class Controller(QObject):
 
         if not track_list:
             self.window.show_tracklist_placeholder("No tracks to play")
+        self.window.set_album_cover(self._current_art_url)
 
         self._view_album_key = (self._current_band_id, self._current_tralbum_id, self._current_tralbum_type)
         self.window.highlight_track(-1)
@@ -265,7 +289,6 @@ class Controller(QObject):
         self.window.clear_discography()
 
         image_url = data.get('image_url')
-        self.window.set_artist_image(image_url)
 
         band_id = self._current_band_id
         albums = data.get('albums', [])
@@ -281,6 +304,7 @@ class Controller(QObject):
 
         if not albums:
             self.window.show_discography_placeholder("No releases found")
+        self.window.set_artist_image(image_url)
 
         if self._nav_stack[-1:] != ['artist']:
             self._nav_stack.append('artist')

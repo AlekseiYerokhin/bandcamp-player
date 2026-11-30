@@ -117,8 +117,32 @@ class _ScrollingView(QWidget):
         label.setStyleSheet("color: #b3b3b3; font-size: 15px; padding: 40px;")
         self._add_placeholder(label)
 
-    def _add_placeholder(self, label):
-        self.content_layout.addWidget(label)
+    def show_error(self, text: str, retry):
+        self.clear()
+        panel = QWidget()
+        panel.setObjectName("errorPanel")
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(0, 40, 0, 40)
+        layout.setSpacing(15)
+        layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        label = QLabel(text)
+        label.setObjectName("errorLabel")
+        label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        label.setWordWrap(True)
+        label.setStyleSheet("color: #b3b3b3; font-size: 15px;")
+
+        button = QPushButton("Retry")
+        button.setObjectName("retryButton")
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.clicked.connect(retry)
+
+        layout.addWidget(label)
+        layout.addWidget(button, 0, Qt.AlignmentFlag.AlignCenter)
+        self._add_placeholder(panel)
+
+    def _add_placeholder(self, widget):
+        self.content_layout.addWidget(widget)
 
 
 class SearchResultsView(_ScrollingView):

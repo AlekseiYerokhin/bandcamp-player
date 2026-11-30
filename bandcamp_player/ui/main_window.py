@@ -242,6 +242,7 @@ class MainWindow(QMainWindow):
         self.track_view.back_button.clicked.connect(self.back_requested.emit)
 
     def show_artist_discography(self):
+        self.search_frame.show()
         self.stacked_widget.setCurrentWidget(self.artist_discography_widget)
 
     def set_artist_name(self, name):
@@ -273,11 +274,26 @@ class MainWindow(QMainWindow):
         self._abort_pending_images("artist_header")
         self.artist_view.artist_image_label.clear()
         self.artist_view.show_placeholder(text)
+        self.show_artist_discography()
+
+    def show_discography_error(self, text, retry):
+        self._abort_pending_images("discography")
+        self._abort_pending_images("artist_header")
+        self.artist_view.artist_image_label.clear()
+        self.artist_view.show_error(text, retry)
+        self.show_artist_discography()
 
     def show_tracklist_placeholder(self, text):
         self._abort_pending_images("album_header")
         self.track_view.album_cover_label.clear()
         self.track_view.show_placeholder(text)
+        self.show_tracklist()
+
+    def show_tracklist_error(self, text, retry):
+        self._abort_pending_images("album_header")
+        self.track_view.album_cover_label.clear()
+        self.track_view.show_error(text, retry)
+        self.show_tracklist()
 
     def _setup_player_bar(self, parent_layout):
         player_bar = QFrame()
@@ -370,10 +386,17 @@ class MainWindow(QMainWindow):
 
     def show_search_loading(self):
         self.search_view.show_placeholder("Searching...")
+        self.show_search_results()
 
     def show_search_placeholder(self, text):
-        self._abort_pending_images()
+        self._abort_pending_images("search")
         self.search_view.show_placeholder(text)
+        self.show_search_results()
+
+    def show_search_error(self, text, retry):
+        self._abort_pending_images("search")
+        self.search_view.show_error(text, retry)
+        self.show_search_results()
 
     def show_status(self, message: str, timeout_ms: int = 5000):
         self.statusBar().showMessage(message, timeout_ms)
@@ -387,6 +410,7 @@ class MainWindow(QMainWindow):
         self.search_view.clear()
 
     def show_tracklist(self):
+        self.search_frame.show()
         self.stacked_widget.setCurrentWidget(self.tracklist_widget)
 
     def add_search_section(self, result_type: str):

@@ -123,10 +123,28 @@ def harness(window, qtbot):
 
 
 def test_search_routes_to_engine(harness):
-    ctrl, engine, _player, _win = harness
+    ctrl, engine, _player, win = harness
     ctrl._on_search_requested("Chamber")
     assert engine.searches == ["Chamber"]
     assert ctrl._nav_stack == ["search"]
+    assert win.stacked_widget.currentWidget() is win.search_results_widget
+    assert "Searching" in win.results_layout.itemAt(0).widget().text()
+
+
+def test_artist_click_shows_loading_view(harness):
+    ctrl, engine, _player, win = harness
+    ctrl._on_artist_clicked(5)
+    assert engine.artist_calls == [5]
+    assert win.stacked_widget.currentWidget() is win.artist_discography_widget
+    assert "Loading discography" in win.discography_layout.itemAt(0).widget().text()
+
+
+def test_album_click_shows_loading_view(harness):
+    ctrl, engine, _player, win = harness
+    ctrl._on_album_clicked(1, 2, "a")
+    assert engine.album_calls == [(1, 2, "a")]
+    assert win.stacked_widget.currentWidget() is win.tracklist_widget
+    assert "Loading tracklist" in win.tracklist_layout.itemAt(0).widget().text()
 
 
 def test_artist_click_fetches_discography(harness):
@@ -370,12 +388,48 @@ def test_track_ended_advances(harness):
     assert ctrl._queue.index == 1
 
 
-def test_search_error_shown_in_status(harness):
-    ctrl, _engine, _player, win = harness
+def test_search_error_view_offers_retry(harness):
+    from PySide6.QtWidgets import QLabel, QPushButton
+
+    ctrl, engine, _player, win = harness
     ctrl._on_search_requested("chamber")
     ctrl._on_search_results(False, [], "HTTP 503 Service Unavailable")
-    label = win.search_view.content_layout.itemAt(0).widget()
+    panel = win.search_view.content_layout.itemAt(0).widget()
+    label = panel.findChild(QLabel, "errorLabel")
     assert "HTTP 503" in label.text()
+    button = panel.findChild(QPushButton, "retryButton")
+    button.click()
+    assert engine.searches == ["chamber", "chamber"]
+    assert win.stacked_widget.currentWidget() is win.search_results_widget
+
+
+def test_album_error_view_offers_retry(harness):
+    from PySide6.QtWidgets import QLabel, QPushButton
+
+    ctrl, engine, _player, win = harness
+    ctrl._on_album_clicked(1, 2, "a")
+    ctrl._on_album_data(False, {}, "Album failed", engine.album_navigation_ids[-1])
+    panel = win.tracklist_layout.itemAt(0).widget()
+    label = panel.findChild(QLabel, "errorLabel")
+    assert "Album failed" in label.text()
+    panel.findChild(QPushButton, "retryButton").click()
+    assert engine.album_calls == [(1, 2, "a"), (1, 2, "a")]
+    assert win.stacked_widget.currentWidget() is win.tracklist_widget
+    assert "Loading tracklist" in win.tracklist_layout.itemAt(0).widget().text()
+
+
+def test_artist_error_view_offers_retry(harness):
+    from PySide6.QtWidgets import QLabel, QPushButton
+
+    ctrl, engine, _player, win = harness
+    ctrl._on_artist_clicked(7)
+    ctrl._on_artist_data(False, {}, "Artist failed", engine.artist_navigation_ids[-1])
+    panel = win.discography_layout.itemAt(0).widget()
+    label = panel.findChild(QLabel, "errorLabel")
+    assert "Artist failed" in label.text()
+    panel.findChild(QPushButton, "retryButton").click()
+    assert engine.artist_calls == [7, 7]
+    assert win.stacked_widget.currentWidget() is win.artist_discography_widget
 
 
 def test_empty_search_shows_no_results_placeholder(harness):
