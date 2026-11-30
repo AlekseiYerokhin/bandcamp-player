@@ -107,6 +107,38 @@ def test_stale_cross_type_response_is_dropped(monkeypatch):
     assert emitted == [("artist", {"name": "fast artist"}, 11)]
 
 
+def test_album_refresh_uses_separate_signal(monkeypatch):
+    from PySide6.QtCore import QCoreApplication
+
+    from bandcamp_player.core.engine import BandcampEngine
+
+    app = QCoreApplication.instance() or QCoreApplication([])
+    engine = BandcampEngine()
+    album_emitted = []
+    refresh_emitted = []
+
+    def fake_tralbum(band_id, tralbum_id, tralbum_type="a"):
+        return {"title": "fresh"}
+
+    monkeypatch.setattr(engine._api, "tralbum_details", fake_tralbum)
+    engine.album_data_ready.connect(
+        lambda ok, data, err, request_id: album_emitted.append(data)
+    )
+    engine.album_refresh_ready.connect(
+        lambda ok, data, err, request_id: refresh_emitted.append((data, request_id))
+    )
+
+    engine.refresh_album_data(1, 2, "a", request_id=7)
+
+    deadline = time.monotonic() + 2
+    while not refresh_emitted and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.02)
+
+    assert album_emitted == []
+    assert refresh_emitted == [({"title": "fresh"}, 7)]
+
+
 def test_search_failure_carries_error_message(monkeypatch):
     from PySide6.QtCore import QCoreApplication
 

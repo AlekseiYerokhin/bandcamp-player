@@ -10,6 +10,7 @@ logger = logging.getLogger(__name__)
 
 class BandcampEngine(QObject):
     album_data_ready = Signal(bool, dict, str, int)
+    album_refresh_ready = Signal(bool, dict, str, int)
     search_results_ready = Signal(bool, list, str, int)
     artist_data_ready = Signal(bool, dict, str, int)
 
@@ -17,6 +18,7 @@ class BandcampEngine(QObject):
         super().__init__(parent)
         self._api = BandcampAPI()
         self._navigation_id = 0
+        self._album_refresh_id = 0
         self._executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="engine")
 
     def cleanup(self):
@@ -45,6 +47,25 @@ class BandcampEngine(QObject):
             tralbum_id,
             tralbum_type,
             navigation_id,
+        )
+
+    def refresh_album_data(
+        self,
+        band_id,
+        tralbum_id,
+        tralbum_type="a",
+        request_id=None,
+    ):
+        if request_id is None:
+            self._album_refresh_id += 1
+        else:
+            self._album_refresh_id = request_id
+        self._executor.submit(
+            self._album_refresh_worker,
+            band_id,
+            tralbum_id,
+            tralbum_type,
+            self._album_refresh_id,
         )
 
     def _search_worker(self, query, navigation_id):
@@ -83,20 +104,29 @@ class BandcampEngine(QObject):
                 navigation_id,
             )
 
-    def _album_worker(self, band_id, tralbum_id, tralbum_type, navigation_id):
-        ok, data, error = True, None, ""
+    def _fetch_album(self, band_id, tralbum_id, tralbum_type):
         try:
             data = self._api.tralbum_details(band_id, tralbum_id, tralbum_type)
+            return True, data, ""
         except BandcampAPIError as e:
-            ok, error = False, str(e)
             logger.error("Album fetch failed: %s", e)
+            return False, {}, str(e)
         except Exception as e:
-            ok, error = False, str(e)
             logger.exception("Unexpected error during album fetch")
+            return False, {}, str(e)
+
+    def _album_worker(self, band_id, tralbum_id, tralbum_type, navigation_id):
+        ok, data, error = self._fetch_album(band_id, tralbum_id, tralbum_type)
         if navigation_id == self._navigation_id:
-            self.album_data_ready.emit(
-                ok,
-                data if ok else {},
-                error,
-                navigation_id,
-            )
+            self.album_data_ready.emit(ok, data, error, navigation_id)
+
+    def _album_refresh_worker(
+        self,
+        band_id,
+        tralbum_id,
+        tralbum_type,
+        request_id,
+    ):
+        ok, data, error = self._fetch_album(band_id, tralbum_id, tralbum_type)
+        if request_id == self._album_refresh_id:
+            self.album_refresh_ready.emit(ok, data, error, request_id)
