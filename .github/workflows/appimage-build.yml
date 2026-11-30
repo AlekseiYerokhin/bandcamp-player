@@ -8,12 +8,23 @@ on:
         type: boolean
         required: false
         default: false
+      tag-name:
+        description: Tag for a manual release. Leave empty for a tag run.
+        type: string
+        required: false
+        default: ''
 
 jobs:
   build-appimage:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v5
+
+      - name: Validate release input
+        if: inputs.create-release && inputs.tag-name == ''
+        run: |
+          echo "A manual release requires a tag name." >&2
+          exit 1
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -59,7 +70,7 @@ jobs:
 
       - name: Smoke test (live API via bundled curl_cffi)
         run: |
-          BANDCAMP_API_SMOKE=1 timeout 30 ./build/Bandcamp-Player-x86_64.AppImage || [ $? -eq 124 ]
+          BANDCAMP_API_SMOKE=1 timeout 30 ./build/Bandcamp-Player-x86_64.AppImage
 
       - name: Upload AppImage
         uses: actions/upload-artifact@v4
@@ -73,8 +84,19 @@ jobs:
           sha256sum Bandcamp-Player-*.AppImage > Bandcamp-Player-x86_64.AppImage.sha256
           cat Bandcamp-Player-x86_64.AppImage.sha256
 
-      - name: Create Release
-        if: inputs.create-release
+      - name: Create Release (manual tag)
+        if: inputs.create-release && inputs.tag-name != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag-name }}
+          files: |
+            build/Bandcamp-Player-*.AppImage
+            build/Bandcamp-Player-*.sha256
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create Release (current tag)
+        if: inputs.create-release && inputs.tag-name == ''
         uses: softprops/action-gh-release@v2
         with:
           files: |
