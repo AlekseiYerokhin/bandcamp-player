@@ -6,10 +6,12 @@ pytest.importorskip("PySide6.QtWidgets")
 
 
 @pytest.fixture
-def grid():
+def grid(qtbot):
     from bandcamp_player.ui.views import GridContainer
 
-    return GridContainer()
+    container = GridContainer()
+    qtbot.addWidget(container)
+    return container
 
 
 def test_card_grid_columns_follow_width(grid):
@@ -17,7 +19,23 @@ def test_card_grid_columns_follow_width(grid):
         grid.grid.add_card(_fake_card())
     assert grid.grid.columns_for_width(700) == 3
     assert grid.grid.columns_for_width(1200) == 5
-    assert grid.grid.columns_for_width(1900) == 6
+    assert grid.grid.columns_for_width(1900) == 8
+
+
+@pytest.mark.parametrize("width", [480, 700, 1000, 1200, 1900])
+def test_card_grid_insertions_use_unique_cells(qtbot, width):
+    from bandcamp_player.ui.views import GridContainer
+
+    grid = GridContainer()
+    qtbot.addWidget(grid)
+    grid.resize(width, 600)
+    for _i in range(8):
+        grid.grid.add_card(_fake_card())
+
+    columns = grid.grid.columns_for_width(width)
+    positions = [grid.grid.getItemPosition(index)[:2] for index in range(grid.grid.count())]
+    expected = [(index // columns, index % columns) for index in range(8)]
+    assert positions == expected
 
 
 def test_card_grid_reflow_keeps_cards(grid):
@@ -28,9 +46,13 @@ def test_card_grid_reflow_keeps_cards(grid):
     grid.grid.reflow(1200)
     assert grid.grid._last_columns == 5
     assert grid.grid.count_cards() == 6
+    positions = [grid.grid.getItemPosition(index)[:2] for index in range(6)]
+    assert len(set(positions)) == 6
     grid.grid.reflow(700)
     assert grid.grid._last_columns == 3
     assert grid.grid.count_cards() == 6
+    positions = [grid.grid.getItemPosition(index)[:2] for index in range(6)]
+    assert len(set(positions)) == 6
 
 
 def test_views_build_and_clear(qtbot):

@@ -47,8 +47,7 @@ class CardGrid(QGridLayout):
     def columns_for_width(self, width: int) -> int:
         if width <= 0:
             return 3
-        columns = max(1, (width + _MIN_GAP) // (_CARD_WIDTH + _MIN_GAP))
-        return min(columns, max(1, self.count()))
+        return max(1, (width + _MIN_GAP) // (_CARD_WIDTH + _MIN_GAP))
 
     def reflow(self, width: int):
         columns = self.columns_for_width(width)
@@ -68,10 +67,11 @@ class CardGrid(QGridLayout):
             self.addWidget(widget, index // columns, index % columns)
 
     def add_card(self, widget):
-        columns = self._last_columns or self.columns_for_width(self.parentWidget().width())
-        row = self.count() // columns
-        col = self.count() % columns
-        self.addWidget(widget, row, col)
+        parent = self.parentWidget()
+        width = parent.width() if parent is not None else 0
+        columns = self.columns_for_width(width)
+        index = self.count()
+        self.addWidget(widget, index // columns, index % columns)
 
     def count_cards(self) -> int:
         return sum(1 for i in range(self.count()) if self.itemAt(i) and self.itemAt(i).widget())
