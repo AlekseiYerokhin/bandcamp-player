@@ -181,9 +181,9 @@ def test_tralbum_details_normalizes_tracks(api, monkeypatch):
         "art_id": 4084618854,
         "bandcamp_url": "https://chambertn.bandcamp.com/album/a-love-to-kill-for",
         "tracks": [
-            {"title": "Chamber", "track_num": 1, "duration": 70.5,
+            {"track_id": 11, "title": "Chamber", "track_num": 1, "duration": 70.5,
              "streaming_url": {"mp3-128": "https://bandcamp.com/stream_redirect?enc=mp3-128&track_id=1"}},
-            {"title": "No Stream", "track_num": 2, "duration": 10.0, "streaming_url": {}},
+            {"track_id": 22, "title": "No Stream", "track_num": 2, "duration": 10.0, "streaming_url": {}},
         ],
     }
     _patch_single(monkeypatch, payload)
@@ -194,8 +194,10 @@ def test_tralbum_details_normalizes_tracks(api, monkeypatch):
     assert album["artist"] == "Chamber"
     assert album["art_id"] == 4084618854
     assert len(album["tracks"]) == 2
+    assert album["tracks"][0]["track_id"] == 11
     assert album["tracks"][0]["duration"] == 70500  # seconds -> ms
     assert album["tracks"][0]["url"].startswith("https://bandcamp.com/stream_redirect")
+    assert album["tracks"][1]["track_id"] == 22
     assert album["tracks"][1]["url"] == ""
 
 

@@ -149,15 +149,17 @@ def test_album_flow_and_track_play(harness):
         "title": "A Love To Kill For",
         "art_id": 1,
         "tracks": [
-            {"title": "Chamber", "duration": 70000, "url": "https://stream/1"},
-            {"title": "Retribution", "duration": 137000, "url": "https://stream/2"},
+            {"track_id": 11, "title": "Chamber", "duration": 70000, "url": "https://stream/1"},
+            {"track_id": 22, "title": "Retribution", "duration": 137000, "url": "https://stream/2"},
         ],
     }, "")
     assert len(ctrl._view_tracks) == 2
+    assert ctrl._view_tracks[0]["track_id"] == 11
     assert win.tracklist_layout.count() == 2
 
     ctrl._play_track(1)
     assert ctrl._queue.index == 1
+    assert ctrl._queue.current()["track_id"] == 22
     assert player.url == "https://stream/2"
 
 
@@ -496,8 +498,8 @@ def test_playback_error_refreshes_stale_url(harness):
     ctrl._on_album_clicked(4199458029, 609345249, "a")
     ctrl._on_album_data(True, {
         "title": "A", "tracks": [
-            {"title": "1", "duration": 1000, "url": "old/1"},
-            {"title": "2", "duration": 1000, "url": "old/2"},
+            {"track_id": 11, "title": "1", "duration": 1000, "url": "old/1"},
+            {"track_id": 22, "title": "2", "duration": 1000, "url": "old/2"},
         ],
     }, "", engine.album_navigation_ids[-1])
     ctrl._play_track(0)
@@ -507,12 +509,39 @@ def test_playback_error_refreshes_stale_url(harness):
     request_id = engine.refresh_request_ids[-1]
     ctrl._on_album_refresh(True, {
         "title": "A", "tracks": [
-            {"title": "1", "duration": 1000, "url": "fresh/1"},
-            {"title": "2", "duration": 1000, "url": "fresh/2"},
+            {"track_id": 22, "title": "2", "duration": 1000, "url": "fresh/2"},
+            {"track_id": 11, "title": "1", "duration": 1000, "url": "fresh/1"},
         ],
     }, "", request_id)
     assert player.url == "fresh/1"
+    assert ctrl._queue.tracks[1]["url"] == "fresh/2"
     assert ctrl._pending_queue_refresh_id is None
+
+
+def test_queue_refresh_matches_tracks_by_identity(harness):
+    ctrl, _engine, _player, _win = harness
+    ctrl._queue.load([
+        {"track_id": 10, "title": "one", "url": "old/1"},
+        {"track_id": 20, "title": "two", "url": "old/2"},
+        {"track_id": 30, "title": "three", "url": "old/3"},
+        {"track_id": 40, "title": "four", "url": "old/4"},
+    ], 0)
+    ctrl._queue_album_key = (1, 2, "a")
+
+    ctrl._refresh_queue_urls({
+        "tracks": [
+            {"track_id": 30, "title": "three", "url": "fresh/3"},
+            {"track_id": 10, "title": "one", "url": "fresh/1"},
+            {"track_id": 20, "title": "two", "url": ""},
+        ],
+    })
+
+    assert [track["url"] for track in ctrl._queue.tracks] == [
+        "fresh/1",
+        "",
+        "fresh/3",
+        "",
+    ]
 
 
 def test_failed_queue_refresh_allows_album_navigation(harness):
@@ -520,7 +549,7 @@ def test_failed_queue_refresh_allows_album_navigation(harness):
     ctrl._on_album_clicked(1, 2, "a")
     ctrl._on_album_data(True, {
         "title": "Playing album",
-        "tracks": [{"title": "1", "duration": 1000, "url": "old/1"}],
+        "tracks": [{"track_id": 11, "title": "1", "duration": 1000, "url": "old/1"}],
     }, "", engine.album_navigation_ids[-1])
     ctrl._play_track(0)
     ctrl._on_playback_error()
@@ -545,7 +574,7 @@ def test_queue_refresh_does_not_replace_new_album_view(harness):
     ctrl._on_album_clicked(1, 2, "a")
     ctrl._on_album_data(True, {
         "title": "Playing album",
-        "tracks": [{"title": "1", "duration": 1000, "url": "old/1"}],
+        "tracks": [{"track_id": 11, "title": "1", "duration": 1000, "url": "old/1"}],
     }, "", engine.album_navigation_ids[-1])
     ctrl._play_track(0)
     ctrl._on_playback_error()
@@ -554,11 +583,11 @@ def test_queue_refresh_does_not_replace_new_album_view(harness):
     ctrl._on_album_clicked(3, 4, "a")
     ctrl._on_album_data(True, {
         "title": "Selected album",
-        "tracks": [{"title": "x", "duration": 1000, "url": "selected/x"}],
+        "tracks": [{"track_id": 33, "title": "x", "duration": 1000, "url": "selected/x"}],
     }, "", engine.album_navigation_ids[-1])
     ctrl._on_album_refresh(True, {
         "title": "Playing album",
-        "tracks": [{"title": "1", "duration": 1000, "url": "fresh/1"}],
+        "tracks": [{"track_id": 11, "title": "1", "duration": 1000, "url": "fresh/1"}],
     }, "", request_id)
 
     assert win.album_title_label.text() == "Selected album"
@@ -572,8 +601,8 @@ def test_track_selection_drops_old_queue_refresh(harness):
     ctrl._on_album_clicked(1, 2, "a")
     ctrl._on_album_data(True, {
         "title": "A", "tracks": [
-            {"title": "1", "duration": 1000, "url": "old/1"},
-            {"title": "2", "duration": 1000, "url": "old/2"},
+            {"track_id": 11, "title": "1", "duration": 1000, "url": "old/1"},
+            {"track_id": 22, "title": "2", "duration": 1000, "url": "old/2"},
         ],
     }, "", engine.album_navigation_ids[-1])
     ctrl._play_track(0)
@@ -584,8 +613,8 @@ def test_track_selection_drops_old_queue_refresh(harness):
     assert player.url == "old/2"
     ctrl._on_album_refresh(True, {
         "title": "A", "tracks": [
-            {"title": "1", "duration": 1000, "url": "fresh/1"},
-            {"title": "2", "duration": 1000, "url": "fresh/2"},
+            {"track_id": 22, "title": "2", "duration": 1000, "url": "fresh/2"},
+            {"track_id": 11, "title": "1", "duration": 1000, "url": "fresh/1"},
         ],
     }, "", request_id)
 
@@ -598,7 +627,7 @@ def test_repeated_playback_errors_allow_one_refresh(harness):
     ctrl._on_album_clicked(1, 2, "a")
     ctrl._on_album_data(True, {
         "title": "A",
-        "tracks": [{"title": "1", "duration": 1000, "url": "old/1"}],
+        "tracks": [{"track_id": 11, "title": "1", "duration": 1000, "url": "old/1"}],
     }, "", engine.album_navigation_ids[-1])
     ctrl._play_track(0)
 
@@ -608,7 +637,7 @@ def test_repeated_playback_errors_allow_one_refresh(harness):
     request_id = engine.refresh_request_ids[-1]
     ctrl._on_album_refresh(True, {
         "title": "A",
-        "tracks": [{"title": "1", "duration": 1000, "url": "fresh/1"}],
+        "tracks": [{"track_id": 11, "title": "1", "duration": 1000, "url": "fresh/1"}],
     }, "", request_id)
     assert player.url == "fresh/1"
 

@@ -146,6 +146,7 @@ class BandcampAPI:
         for track in data.get("tracks", []):
             stream = (track.get("streaming_url") or {}).get("mp3-128", "")
             tracks.append({
+                "track_id": track.get("track_id"),
                 "title": track.get("title", "Unknown"),
                 "track_num": track.get("track_num", 0),
                 "duration": int((track.get("duration") or 0) * 1000),
