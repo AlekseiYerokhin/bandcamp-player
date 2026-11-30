@@ -33,7 +33,7 @@ from bandcamp_player.ui.icons import (
 from bandcamp_player.ui.image_loader import ImageLoader
 from bandcamp_player.ui.views import ArtistDiscographyView, SearchResultsView, TracklistView
 
-_ASSETS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "assets")
+_ASSETS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets")
 
 
 def _format_ms(ms: int) -> str:

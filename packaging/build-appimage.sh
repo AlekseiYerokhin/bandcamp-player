@@ -253,14 +253,14 @@ build_appdir() {
     bundle_vlc_library_closure
     validate_vlc_library_closure
 
-    if [ -f "${PROJECT_DIR}/assets/icon32.png" ]; then
-        cp "${PROJECT_DIR}/assets/icon32.png" "${APPDIR}/bandcamp-player.png"
-    elif [ -f "${PROJECT_DIR}/assets/icon.png" ]; then
-        cp "${PROJECT_DIR}/assets/icon.png" "${APPDIR}/bandcamp-player.png"
+    if [ -f "${PROJECT_DIR}/bandcamp_player/assets/icon32.png" ]; then
+        cp "${PROJECT_DIR}/bandcamp_player/assets/icon32.png" "${APPDIR}/bandcamp-player.png"
+    elif [ -f "${PROJECT_DIR}/bandcamp_player/assets/icon.png" ]; then
+        cp "${PROJECT_DIR}/bandcamp_player/assets/icon.png" "${APPDIR}/bandcamp-player.png"
     fi
 
-    if [ -f "${PROJECT_DIR}/assets/icon.png" ]; then
-        cp "${PROJECT_DIR}/assets/icon.png" "${APPDIR}/usr/share/icons/hicolor/256x256/apps/bandcamp-player.png"
+    if [ -f "${PROJECT_DIR}/bandcamp_player/assets/icon.png" ]; then
+        cp "${PROJECT_DIR}/bandcamp_player/assets/icon.png" "${APPDIR}/usr/share/icons/hicolor/256x256/apps/bandcamp-player.png"
     fi
 
     cp "${SCRIPT_DIR}/AppDir/bandcamp.desktop" "${APPDIR}/bandcamp-player.desktop"
