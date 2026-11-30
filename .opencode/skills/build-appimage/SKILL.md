@@ -13,10 +13,12 @@ bitten this project before.
 
 ## Build
 
-From the repository root, with the venv active:
+From the repository root, use the locked environment:
 
 ```bash
-./packaging/build-appimage.sh
+python -m pip install uv==0.9.15
+uv sync --locked --extra dev --python 3.10
+uv run --locked --extra dev packaging/build-appimage.sh
 # -> build/Bandcamp-Player-x86_64.AppImage
 ```
 
@@ -32,7 +34,8 @@ The script:
 
 After a build, at minimum:
 
-- `packaging/smoke-audio.sh` decodes the MP3 fixture to valid WAV data.
+- `uv run --locked --extra dev env PYTHON=python packaging/smoke-audio.sh`
+  decodes the MP3 fixture to valid WAV data.
 - `BANDCAMP_API_SMOKE=1 ./build/Bandcamp-Player-x86_64.AppImage` succeeds.
 - `./build/Bandcamp-Player-x86_64.AppImage` starts without errors.
 - A track actually plays audio (search → artist → album → play).

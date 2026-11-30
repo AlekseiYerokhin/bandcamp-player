@@ -40,7 +40,7 @@ sha256sum -c Bandcamp-Player-x86_64.AppImage.sha256
 - **Streaming playback** with play/pause, next/previous, millisecond-accurate seek, volume, and elapsed/total time
 - **Keyboard shortcuts** — `Space` play/pause, `Ctrl+Up`/`Ctrl+Down` volume, `Ctrl+Right`/`Ctrl+Left` seek ±5s
 - **Auto-advance** through an album, driven by libVLC end-of-track events (a failed track stops cleanly instead of skipping ahead)
-- **Visible errors** — failures show in a status bar and are written to a log
+- **Visible errors** — loading views appear immediately, and failures stay visible with a Retry action
 - **MPRIS integration** — system media keys and desktop playback controls (Linux)
 - **Back navigation** that remembers whether you came from search or an artist page
 - **Single-file AppImage** — no installation, no system Python required
@@ -116,25 +116,31 @@ sudo dnf install vlc
 ```bash
 python -m venv venv
 source venv/bin/activate
-pip install .
+pip install -e '.[dev]'
 python main.py
 ```
 
 ## Build the AppImage
 
+The release build uses the locked development environment:
+
 ```bash
-pip install pyinstaller
-./packaging/build-appimage.sh
+python -m pip install uv==0.9.15
+uv sync --locked --extra dev --python 3.10
+uv run --locked --extra dev packaging/build-appimage.sh
 # -> build/Bandcamp-Player-x86_64.AppImage
 ```
 
-The script runs PyInstaller, assembles an AppDir, bundles the VLC dependency closure, validates every VLC library dependency, and packages the result with `appimagetool`. CI also decodes a bundled MP3 fixture with the dummy audio output. CI builds and attaches the AppImage to tagged releases.
+The script runs PyInstaller, assembles an AppDir, bundles the VLC dependency closure, validates every VLC library dependency, and packages the result with `appimagetool`. It decodes an MP3 fixture through the bundled VLC libraries before packaging.
+
+Tag builds run lint and tests, check the package version against the tag, and then create the release. A manual release requires an existing tag. A manual branch build creates only the AppImage artifact.
 
 ## Project structure
 
 ```
 ├── main.py                      # entry point
 ├── bandcamp_player/
+│   ├── assets/                 # window, tray, and AppImage icons
 │   ├── core/
 │   │   ├── bandcamp_api.py      # Qt-free Bandcamp API client
 │   │   ├── engine.py            # threaded data engine (Qt signals)
@@ -148,20 +154,33 @@ The script runs PyInstaller, assembles an AppDir, bundles the VLC dependency clo
 │       └── theme.py             # dark stylesheet
 ├── packaging/
 │   ├── AppDir/                  # AppRun + .desktop
-│   └── build-appimage.sh        # AppImage build script
-├── tests/                       # pytest suite
+│   ├── build-appimage.sh        # AppImage build script
+│   ├── check-version.py         # tag and package version check
+│   └── smoke-audio.sh           # bundled VLC MP3 decode check
+├── tests/                       # pytest suite and fixtures
+├── uv.lock                      # locked Python dependency graph
 ├── bandcamp.spec                # PyInstaller spec
 └── .github/workflows/           # CI + release builds
 ```
 
 ## Testing
 
+Install the locked development environment:
+
 ```bash
-pip install pytest
-pytest
+python -m pip install uv==0.9.15
+uv sync --locked --extra dev
+uv run --locked --extra dev pytest
 ```
 
-The API client is pure and Qt-free, so it is unit-tested with mocked HTTP responses — no network required. A subprocess test (`python -S`) enforces that the API client stays importable without Qt.
+The integration tests use real libVLC to decode the local MP3 fixture. MPRIS integration tests require a private D-Bus session:
+
+```bash
+BANDCAMP_MPRIS_INTEGRATION=1 dbus-run-session -- \
+  uv run --locked --extra dev pytest tests/test_mpris_dbus.py
+```
+
+The API client is pure and Qt-free, so it is unit-tested with mocked HTTP responses. The network is not required. A subprocess test (`python -S`) enforces that the API client stays importable without Qt. Tests always use a temporary `XDG_CONFIG_HOME` and never write to developer settings.
 
 ## License
 
