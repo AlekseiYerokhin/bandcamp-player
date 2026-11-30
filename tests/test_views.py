@@ -245,9 +245,11 @@ def test_play_pause_click_drives_player(qtbot):
 
         def load_and_play(self, url):
             self._playing = True
+            return True
 
         def play(self):
             self._playing = True
+            return True
 
         def pause(self):
             self._playing = False

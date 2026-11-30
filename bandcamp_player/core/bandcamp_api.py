@@ -76,28 +76,48 @@ class BandcampAPI:
                 last_error = e
                 continue
             self._impersonate = impersonate
-            if isinstance(data, dict) and data.get("error"):
+            if not isinstance(data, dict):
+                raise BandcampAPIError("API response must be a JSON object")
+            if data.get("error"):
                 raise BandcampAPIError(data.get("error_message") or "API error")
             return data
         if last_error is not None:
             raise last_error
         raise BandcampAPIError("No TLS fingerprint accepted by Bandcamp")
 
+    @staticmethod
+    def _is_challenge(body: str) -> bool:
+        return "Client Challenge" in body or "_fs-ch-" in body
+
     def _request_once(self, send, url, kwargs, attempts):
         try:
             resp = send(url, headers=self.HEADERS, timeout=15, **kwargs)
         except curl_requests.RequestsError as e:
+            if attempts > 0:
+                time.sleep(1.0)
+                return self._request_once(send, url, kwargs, attempts - 1)
             raise BandcampAPIError(f"Network error: {e}") from e
         if resp.status_code in _RETRYABLE_STATUS and attempts > 0:
             time.sleep(1.0)
             return self._request_once(send, url, kwargs, attempts - 1)
+
+        body = resp.text or ""
+        snippet = body[:200] or "<empty body>"
+        content_type = resp.headers.get("Content-Type", "")
+        if not 200 <= resp.status_code < 300:
+            if self._is_challenge(body):
+                raise BandcampChallengeError(
+                    f"CDN challenge from {url}: HTTP {resp.status_code}, "
+                    f"{content_type}, body: {snippet!r}"
+                )
+            raise BandcampAPIError(
+                f"HTTP {resp.status_code} from {url}: "
+                f"{content_type}, body: {snippet!r}"
+            )
         try:
-            return json.loads(resp.text)
+            return json.loads(body)
         except ValueError as e:
-            body = resp.text or ""
-            snippet = body[:200] or "<empty body>"
-            content_type = resp.headers.get("Content-Type", "")
-            if "Client Challenge" in body or "_fs-ch-" in body:
+            if self._is_challenge(body):
                 raise BandcampChallengeError(
                     f"CDN challenge from {url}: HTTP {resp.status_code}, "
                     f"{content_type}, body: {snippet!r}"
@@ -141,16 +161,38 @@ class BandcampAPI:
         return f"https://f4.bcbits.com/img/{int(image_id):010d}_{suffix}.jpg"
 
     @staticmethod
+    def _require_dict(value, label):
+        if not isinstance(value, dict):
+            raise BandcampAPIError(f"Invalid {label}: expected an object")
+        return value
+
+    @staticmethod
+    def _require_list(value, label):
+        if not isinstance(value, list):
+            raise BandcampAPIError(f"Invalid {label}: expected a list")
+        return value
+
+    @staticmethod
     def _normalize_tralbum(data):
+        data = BandcampAPI._require_dict(data, "tralbum response")
         tracks = []
-        for track in data.get("tracks", []):
-            stream = (track.get("streaming_url") or {}).get("mp3-128", "")
+        track_items = BandcampAPI._require_list(data.get("tracks", []), "tracks")
+        for track in track_items:
+            track = BandcampAPI._require_dict(track, "track")
+            streaming = BandcampAPI._require_dict(
+                track.get("streaming_url") or {},
+                "streaming_url",
+            )
+            try:
+                duration = int((track.get("duration") or 0) * 1000)
+            except (TypeError, ValueError) as e:
+                raise BandcampAPIError("Invalid track duration") from e
             tracks.append({
                 "track_id": track.get("track_id"),
                 "title": track.get("title", "Unknown"),
                 "track_num": track.get("track_num", 0),
-                "duration": int((track.get("duration") or 0) * 1000),
-                "url": stream,
+                "duration": duration,
+                "url": streaming.get("mp3-128", ""),
             })
         return {
             "title": data.get("title", "Unknown Album"),
@@ -162,26 +204,40 @@ class BandcampAPI:
 
     @staticmethod
     def _normalize_band(data):
+        data = BandcampAPI._require_dict(data, "band response")
         albums = []
-        for item in data.get("discography", []):
+        items = BandcampAPI._require_list(data.get("discography", []), "discography")
+        for item in items:
+            item = BandcampAPI._require_dict(item, "discography item")
+            try:
+                image_url = BandcampAPI.image_url(item.get("art_id"), "9")
+            except (TypeError, ValueError) as e:
+                raise BandcampAPIError("Invalid album image id") from e
             albums.append({
                 "title": item.get("title", "Unknown"),
                 "item_id": item.get("item_id"),
                 "item_type": item.get("item_type", "album"),
-                "image_url": BandcampAPI.image_url(item.get("art_id"), "9"),
+                "image_url": image_url,
                 "release_date": item.get("release_date", ""),
             })
+        try:
+            band_image_url = BandcampAPI._band_image_url(data.get("bio_image_id"))
+        except (TypeError, ValueError) as e:
+            raise BandcampAPIError("Invalid band image id") from e
         return {
             "name": data.get("name", "Unknown Artist"),
             "bio": data.get("bio", ""),
-            "image_url": BandcampAPI._band_image_url(data.get("bio_image_id")),
+            "image_url": band_image_url,
             "albums": albums,
         }
 
     @staticmethod
     def _normalize_search(data, include_tracks):
+        data = BandcampAPI._require_dict(data, "search response")
         results = []
-        for item in data.get("results", []):
+        items = BandcampAPI._require_list(data.get("results", []), "results")
+        for item in items:
+            item = BandcampAPI._require_dict(item, "search result")
             item_type = item.get("type")
             if item_type == "b":
                 results.append({
