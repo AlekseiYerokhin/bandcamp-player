@@ -28,7 +28,15 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libdbus-1-3
+          sudo apt-get install -y \
+            libegl1 \
+            libgl1 \
+            libxkbcommon0 \
+            libdbus-1-3 \
+            dbus \
+            libglib2.0-bin \
+            libvlc-dev \
+            vlc-plugin-base
 
       - name: Cache uv
         uses: actions/cache@v4
@@ -54,6 +62,14 @@ jobs:
 
       - name: Check package version
         run: uv run --locked --extra dev python packaging/check-version.py
+
+      - name: Test MPRIS private D-Bus
+        if: matrix.python-version == '3.10'
+        env:
+          BANDCAMP_MPRIS_INTEGRATION: '1'
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          dbus-run-session -- uv run --locked --extra dev pytest tests/test_mpris_dbus.py -q
 
   appimage-smoke:
     needs: lint-and-test
