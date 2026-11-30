@@ -3,8 +3,7 @@
 Loads cover art in the background, scales it, and applies it to QLabel
 widgets. Caches by URL in Qt's QPixmapCache (size-limited) so revisiting an
 album/artist page does not re-download images. Guards against deleted widgets
-(shiboken6.isValid) and supports aborting all in-flight loads when a view is
-cleared.
+(shiboken6.isValid) and supports aborting in-flight loads by view group.
 """
 
 import shiboken6
@@ -23,7 +22,7 @@ class ImageLoader(QObject):
         self._manager.finished.connect(self._on_finished)
         self._pending = {}
 
-    def load(self, url, label, size=176):
+    def load(self, url, label, size=176, group=None):
         if not url:
             return
         if url.startswith("//"):
@@ -39,7 +38,13 @@ class ImageLoader(QObject):
         request.setRawHeader(b"User-Agent", _USER_AGENT.encode())
         request.setRawHeader(b"Referer", _REFERER.encode())
         reply = self._manager.get(request)
-        self._pending[reply] = (url, label, size)
+        self._pending[reply] = (url, label, size, group)
+
+    def abort_group(self, group):
+        for reply, entry in list(self._pending.items()):
+            if entry[3] == group:
+                reply.abort()
+                self._pending.pop(reply, None)
 
     def abort_all(self):
         for reply in list(self._pending):
@@ -51,7 +56,7 @@ class ImageLoader(QObject):
         if entry is None:
             reply.deleteLater()
             return
-        url, label, size = entry
+        url, label, size, _group = entry
         if reply.error() == QNetworkReply.NetworkError.NoError:
             data = reply.readAll()
             if data.size() > 0:

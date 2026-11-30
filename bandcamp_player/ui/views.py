@@ -183,7 +183,7 @@ class SearchResultsView(_ScrollingView):
         grid = self.sections[result_type]["grid"]
         card = AlbumCard(title, artist)
         if image_url:
-            self._image_loader.load(image_url, card.cover_label, 176)
+            self._image_loader.load(image_url, card.cover_label, 176, group="search")
         grid.add_card(card)
         return card
 
@@ -238,7 +238,7 @@ class ArtistDiscographyView(_ScrollingView):
     def add_album(self, title, image_url, album_type):
         card = AlbumCard(title, image_url=image_url)
         if image_url:
-            self._image_loader.load(image_url, card.cover_label, 176)
+            self._image_loader.load(image_url, card.cover_label, 176, group="discography")
         self.content_layout.add_card(card)
         return card
 

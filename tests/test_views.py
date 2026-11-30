@@ -55,6 +55,73 @@ def test_card_grid_reflow_keeps_cards(grid):
     assert len(set(positions)) == 6
 
 
+def test_abort_image_group_keeps_unrelated_requests(qtbot, monkeypatch):
+    from PySide6.QtCore import QObject
+    from PySide6.QtGui import QPixmapCache
+    from PySide6.QtWidgets import QLabel
+
+    from bandcamp_player.ui.image_loader import ImageLoader
+
+    class FakeReply(QObject):
+        def __init__(self):
+            super().__init__()
+            self.aborted = False
+
+        def abort(self):
+            self.aborted = True
+
+    QPixmapCache.clear()
+    loader = ImageLoader()
+    replies = [FakeReply(), FakeReply()]
+    labels = [QLabel(), QLabel()]
+    qtbot.addWidget(labels[0])
+    qtbot.addWidget(labels[1])
+    pending_replies = iter(replies)
+    monkeypatch.setattr(loader._manager, "get", lambda request: next(pending_replies))
+
+    loader.load("https://example.invalid/search.jpg", labels[0], group="search")
+    loader.load("https://example.invalid/album.jpg", labels[1], group="album_header")
+
+    loader.abort_group("album_header")
+
+    assert replies[0].aborted is False
+    assert replies[1].aborted is True
+    assert len(loader._pending) == 1
+
+
+def test_artwork_headers_clear_before_empty_and_new_loads(qtbot):
+    from PySide6.QtGui import QPixmap
+
+    from bandcamp_player.ui.main_window import MainWindow
+
+    window = MainWindow()
+    qtbot.addWidget(window)
+    loaded = []
+    window._image_loader.load = lambda url, label, size, group=None: loaded.append(
+        (url, label, size, group)
+    )
+    old_pixmap = QPixmap(10, 10)
+    window.album_cover_label.setPixmap(old_pixmap)
+    window.artist_image_label.setPixmap(old_pixmap)
+
+    window.set_album_cover("")
+    window.set_artist_image("")
+
+    assert window.album_cover_label.pixmap().isNull()
+    assert window.artist_image_label.pixmap().isNull()
+    assert loaded == []
+
+    window.set_album_cover("https://example.invalid/album.jpg")
+    window.set_artist_image("https://example.invalid/artist.jpg")
+
+    assert window.album_cover_label.pixmap().isNull()
+    assert window.artist_image_label.pixmap().isNull()
+    assert loaded[0][0].endswith("album.jpg")
+    assert loaded[0][3] == "album_header"
+    assert loaded[1][0].endswith("artist.jpg")
+    assert loaded[1][3] == "artist_header"
+
+
 def test_views_build_and_clear(qtbot):
     from PySide6.QtWidgets import QWidget
 

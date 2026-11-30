@@ -228,8 +228,7 @@ class Controller(QObject):
 
         art_id = data.get('art_id')
         self._current_art_url = BandcampAPI.image_url(art_id, "16") if art_id else ""
-        if art_id:
-            self.window.set_album_cover(self._current_art_url)
+        self.window.set_album_cover(self._current_art_url)
 
         track_list = data.get('tracks', [])
         self._view_tracks = []
@@ -266,8 +265,7 @@ class Controller(QObject):
         self.window.clear_discography()
 
         image_url = data.get('image_url')
-        if image_url:
-            self.window.set_artist_image(image_url)
+        self.window.set_artist_image(image_url)
 
         band_id = self._current_band_id
         albums = data.get('albums', [])

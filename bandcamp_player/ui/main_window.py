@@ -251,22 +251,32 @@ class MainWindow(QMainWindow):
         self.artist_view.set_artist_bio(bio)
 
     def set_artist_image(self, image_url):
+        self._abort_pending_images("artist_header")
+        self.artist_view.artist_image_label.clear()
         if image_url:
-            self._image_loader.load(image_url, self.artist_view.artist_image_label, 200)
+            self._image_loader.load(
+                image_url,
+                self.artist_view.artist_image_label,
+                200,
+                group="artist_header",
+            )
 
     def add_discography_album(self, title, image_url=None, album_type='album'):
         return self.artist_view.add_album(title, image_url, album_type)
 
     def clear_discography(self):
-        self._abort_pending_images()
+        self._abort_pending_images("discography")
         self.artist_view.clear()
 
     def show_discography_placeholder(self, text):
-        self._abort_pending_images()
+        self._abort_pending_images("discography")
+        self._abort_pending_images("artist_header")
+        self.artist_view.artist_image_label.clear()
         self.artist_view.show_placeholder(text)
 
     def show_tracklist_placeholder(self, text):
-        self._abort_pending_images()
+        self._abort_pending_images("album_header")
+        self.track_view.album_cover_label.clear()
         self.track_view.show_placeholder(text)
 
     def _setup_player_bar(self, parent_layout):
@@ -373,7 +383,7 @@ class MainWindow(QMainWindow):
         self.stacked_widget.setCurrentWidget(self.search_results_widget)
 
     def clear_results(self):
-        self._abort_pending_images()
+        self._abort_pending_images("search")
         self.search_view.clear()
 
     def show_tracklist(self):
@@ -388,18 +398,28 @@ class MainWindow(QMainWindow):
     def _load_image(self, url, label, size=176):
         self._image_loader.load(url, label, size)
 
-    def _abort_pending_images(self):
-        self._image_loader.abort_all()
+    def _abort_pending_images(self, group=None):
+        if group is None:
+            self._image_loader.abort_all()
+        else:
+            self._image_loader.abort_group(group)
 
     def set_album_cover(self, image_url):
+        self._abort_pending_images("album_header")
+        self.track_view.album_cover_label.clear()
         if image_url:
-            self._image_loader.load(image_url, self.track_view.album_cover_label, 200)
+            self._image_loader.load(
+                image_url,
+                self.track_view.album_cover_label,
+                200,
+                group="album_header",
+            )
 
     def add_track_to_tracklist(self, track_number, title, duration, streamable=True):
         return self.track_view.add_track(track_number, title, duration, streamable=streamable)
 
     def clear_tracklist(self):
-        self._abort_pending_images()
+        self._abort_pending_images("album_header")
         self.track_view.clear()
 
     def highlight_track(self, index: int):
