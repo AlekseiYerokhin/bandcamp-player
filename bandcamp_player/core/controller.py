@@ -319,7 +319,9 @@ class Controller(QObject):
         if not track.get('url'):
             self.window.show_status("This track is not available for streaming")
             return
-        self.player.load_and_play(track['url'])
+        if self.player.load_and_play(track['url']) is False:
+            self._on_playback_error()
+            return
         self._playing = True
         album = self._queue.album
         artist = album.get('artist', self._current_artist)
@@ -334,7 +336,9 @@ class Controller(QObject):
 
     def _start_or_resume(self):
         if self._queue.current() is not None:
-            self.player.play()
+            if self.player.play() is False:
+                self._on_playback_error()
+                return
             self._playing = True
             self._set_mpris_playing(True)
             return

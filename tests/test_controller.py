@@ -69,6 +69,8 @@ class FakePlayer(QObject):
         self._playing = False
         self._time = 0
         self._length = 0
+        self.load_result = True
+        self.play_result = True
         self.cleaned_up = False
 
     def set_volume(self, volume):
@@ -76,10 +78,12 @@ class FakePlayer(QObject):
 
     def load_and_play(self, url):
         self.url = url
-        self._playing = True
+        self._playing = self.load_result
+        return self.load_result
 
     def play(self):
-        self._playing = True
+        self._playing = self.play_result
+        return self.play_result
 
     def pause(self):
         self._playing = False
@@ -760,6 +764,22 @@ def test_repeated_playback_errors_allow_one_refresh(harness):
     assert len(engine.refresh_calls) == 1
     assert ctrl._pending_queue_refresh_id is None
     assert "Playback error" in win.statusBar().currentMessage()
+
+
+def test_rejected_playback_starts_queue_refresh(harness):
+    ctrl, engine, player, win = harness
+    ctrl._on_album_clicked(1, 2, "a")
+    ctrl._on_album_data(True, {
+        "title": "A",
+        "tracks": [{"track_id": 11, "title": "1", "duration": 1000, "url": "old/1"}],
+    }, "", engine.album_navigation_ids[-1])
+    player.load_result = False
+
+    ctrl._play_track(0)
+
+    assert ctrl._playing is False
+    assert engine.refresh_calls == [(1, 2, "a")]
+    assert win.current_track_label.text() == "No track playing"
 
 
 def test_prev_restarts_when_past_three_seconds(harness):
