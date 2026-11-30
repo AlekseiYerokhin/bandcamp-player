@@ -234,6 +234,45 @@ def test_http_error_raises(api, monkeypatch):
         api.search("x")
 
 
+def test_json_http_error_raises(api, monkeypatch):
+    response = _FakeResponse({"results": []})
+    response.status_code = 404
+    fake = _patch_session(monkeypatch, response)
+    with pytest.raises(bc.BandcampAPIError, match="HTTP 404"):
+        api.search("x")
+    assert fake._i == 1
+
+
+def test_non_object_json_response_raises(api, monkeypatch):
+    _patch_session(monkeypatch, _FakeResponse([{"results": []}]))
+    with pytest.raises(bc.BandcampAPIError, match="JSON object"):
+        api.search("x")
+
+
+def test_null_tracks_raise_api_error(api, monkeypatch):
+    _patch_single(monkeypatch, {"title": "X", "tracks": None})
+    with pytest.raises(bc.BandcampAPIError, match="tracks"):
+        api.tralbum_details(1, 2)
+
+
+def test_invalid_discography_type_raises_api_error(api, monkeypatch):
+    _patch_single(monkeypatch, {"name": "X", "discography": None})
+    with pytest.raises(bc.BandcampAPIError, match="discography"):
+        api.band_details(1)
+
+
+def test_invalid_search_results_type_raises_api_error(api, monkeypatch):
+    _patch_single(monkeypatch, {"results": None})
+    with pytest.raises(bc.BandcampAPIError, match="results"):
+        api.search("x")
+
+
+def test_invalid_track_item_raises_api_error(api, monkeypatch):
+    _patch_single(monkeypatch, {"title": "X", "tracks": ["bad"]})
+    with pytest.raises(bc.BandcampAPIError, match="track"):
+        api.tralbum_details(1, 2)
+
+
 def test_retry_succeeds_after_transient_5xx(api, monkeypatch):
     monkeypatch.setattr(bc.time, "sleep", lambda s: None)
     _patch_session(monkeypatch, lambda: _http_response(503, "oops"), _FakeResponse({"name": "Chamber", "discography": []}))
@@ -255,10 +294,35 @@ def test_retry_validates_error_body(api, monkeypatch):
         api.band_details(1)
 
 
-def test_network_error_raises(api, monkeypatch):
-    _patch_session(monkeypatch, lambda: curl_requests.RequestsError("dns failure"))
+def test_network_error_retries_once_then_raises(api, monkeypatch):
+    monkeypatch.setattr(bc.time, "sleep", lambda s: None)
+    fake = _patch_session(
+        monkeypatch,
+        lambda: curl_requests.RequestsError("dns failure"),
+    )
     with pytest.raises(bc.BandcampAPIError, match="Network error"):
         api.search("x")
+    assert fake._i == 2
+
+
+def test_network_retry_then_success(api, monkeypatch):
+    monkeypatch.setattr(bc.time, "sleep", lambda s: None)
+    fake = _patch_session(
+        monkeypatch,
+        lambda: curl_requests.RequestsError("temporary failure"),
+        {"results": []},
+    )
+    assert api.search("x") == []
+    assert fake._i == 2
+
+
+def test_http_403_challenge_retries_next_fingerprint(api, monkeypatch):
+    challenge = _challenge_response()
+    challenge.status_code = 403
+    sessions = []
+    _patch_session(monkeypatch, challenge, {"results": []}, sessions=sessions)
+    assert api.search("x") == []
+    assert sessions == ["chrome131", "chrome136"]
 
 
 def test_invalid_json_raises(api, monkeypatch):
