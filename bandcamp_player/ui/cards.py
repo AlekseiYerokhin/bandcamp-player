@@ -81,12 +81,15 @@ class TrackRow(QFrame):
     def __init__(self, index, title, duration, streamable=True, parent=None):
         super().__init__(parent)
         self._index = index
+        self._title = title
+        self._duration = duration
         self._active = False
         self._streamable = streamable
 
         self.setObjectName("trackItem")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self._update_accessible_text()
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(10, 5, 10, 5)
@@ -108,18 +111,29 @@ class TrackRow(QFrame):
         if not streamable:
             self.set_streamable(False)
 
+    def _update_accessible_text(self):
+        name = f"Track {self._index + 1}: {self._title}, {self._duration}"
+        if self._active:
+            name += ", playing"
+        if not self._streamable:
+            name += ", unavailable"
+        self.setAccessibleName(name)
+        self.setToolTip(name)
+
     def set_streamable(self, streamable: bool):
         self._streamable = streamable
         self.setCursor(Qt.CursorShape.PointingHandCursor if streamable else Qt.CursorShape.ForbiddenCursor)
         self.setProperty("disabled", not streamable)
         self.style().unpolish(self)
         self.style().polish(self)
+        self._update_accessible_text()
 
     def set_active(self, active: bool):
         self._active = active
         self.setProperty("active", active)
         self.style().unpolish(self)
         self.style().polish(self)
+        self._update_accessible_text()
 
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton and self._streamable:

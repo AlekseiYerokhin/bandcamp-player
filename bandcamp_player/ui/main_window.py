@@ -199,10 +199,14 @@ class MainWindow(QMainWindow):
         self.search_input = QLineEdit()
         self.search_input.setPlaceholderText("Search for artists, albums, or tracks...")
         self.search_input.setObjectName("searchInput")
+        self.search_input.setAccessibleName("Search")
+        self.search_input.setToolTip("Search Bandcamp")
         self.search_input.returnPressed.connect(self._on_search_triggered)
 
         self.search_button = QPushButton("Search")
         self.search_button.setObjectName("searchButton")
+        self.search_button.setAccessibleName("Search")
+        self.search_button.setToolTip("Search Bandcamp")
         self.search_button.clicked.connect(self._on_search_triggered)
 
         search_layout.addWidget(self.search_input)
@@ -306,14 +310,20 @@ class MainWindow(QMainWindow):
         self.prev_button = IconButton(SVG_PREV, icon_size=18, normal_color="#b3b3b3", hover_color="#ffffff")
         self.prev_button.setObjectName("controlButton")
         self.prev_button.setFixedSize(40, 40)
+        self.prev_button.setAccessibleName("Previous track")
+        self.prev_button.setToolTip("Previous track")
 
         self.play_pause_button = IconButton(SVG_PLAY, icon_size=20, normal_color="#ffffff", hover_color="#ffffff")
         self.play_pause_button.setObjectName("playPauseButton")
         self.play_pause_button.setFixedSize(50, 50)
+        self.play_pause_button.setAccessibleName("Play")
+        self.play_pause_button.setToolTip("Play")
 
         self.next_button = IconButton(SVG_NEXT, icon_size=18, normal_color="#b3b3b3", hover_color="#ffffff")
         self.next_button.setObjectName("controlButton")
         self.next_button.setFixedSize(40, 40)
+        self.next_button.setAccessibleName("Next track")
+        self.next_button.setToolTip("Next track")
 
         self.track_info_layout = QVBoxLayout()
         self.track_info_layout.setSpacing(2)
@@ -325,6 +335,8 @@ class MainWindow(QMainWindow):
         self.progress_slider.setObjectName("progressSlider")
         self.progress_slider.setMinimum(0)
         self.progress_slider.setMaximum(0)
+        self.progress_slider.setAccessibleName("Playback position")
+        self.progress_slider.setToolTip("Playback position")
         self.time_label = QLabel("0:00 / 0:00")
         self.time_label.setObjectName("timeLabel")
         slider_row = QHBoxLayout()
@@ -340,12 +352,16 @@ class MainWindow(QMainWindow):
         self.volume_button = IconButton(SVG_VOL_HIGH, icon_size=22, normal_color="#b3b3b3", hover_color="#b3b3b3")
         self.volume_button.setObjectName("controlButton")
         self.volume_button.setFixedSize(28, 28)
+        self.volume_button.setAccessibleName("Mute")
+        self.volume_button.setToolTip("Mute")
         self.volume_slider = QSlider(Qt.Orientation.Horizontal)
         self.volume_slider.setObjectName("volumeSlider")
         self.volume_slider.setMinimum(0)
         self.volume_slider.setMaximum(100)
         self.volume_slider.setValue(70)
         self.volume_slider.setFixedWidth(100)
+        self.volume_slider.setAccessibleName("Volume")
+        self.volume_slider.setToolTip("Volume")
         self.volume_slider.valueChanged.connect(self._update_volume_icon)
         self.volume_slider.valueChanged.connect(self.volume_changed.emit)
         self.volume_slider.valueChanged.connect(self._remember_volume)
@@ -469,6 +485,9 @@ class MainWindow(QMainWindow):
 
     def set_play_state(self, playing: bool):
         self.play_pause_button.set_icon_svg(SVG_PAUSE if playing else SVG_PLAY, "#ffffff")
+        name = "Pause" if playing else "Play"
+        self.play_pause_button.setAccessibleName(name)
+        self.play_pause_button.setToolTip(name)
 
     def set_progress(self, position: int, duration: int):
         if duration > 0:
@@ -486,11 +505,13 @@ class MainWindow(QMainWindow):
             self._muted = True
             self._pre_mute_volume = self.volume_slider.value() or self._pre_mute_volume
             self.volume_slider.setValue(0)
+        self._update_volume_icon(self.volume_slider.value())
 
     def _remember_volume(self, value):
         if value > 0:
             self._muted = False
             self._pre_mute_volume = value
+            self._update_volume_icon(value)
 
     def _update_volume_icon(self, value):
         if value == 0:
@@ -502,3 +523,6 @@ class MainWindow(QMainWindow):
         else:
             svg = SVG_VOL_HIGH
         self.volume_button.set_icon_svg(svg, "#b3b3b3")
+        name = "Unmute" if self._muted else "Mute"
+        self.volume_button.setAccessibleName(name)
+        self.volume_button.setToolTip(name)

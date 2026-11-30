@@ -228,6 +228,53 @@ def test_album_card_activates_via_keyboard(qtbot):
     assert got == [(3, 4, "album")]
 
 
+def test_playback_controls_have_accessible_names(qtbot):
+    from bandcamp_player.ui.main_window import MainWindow
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    controls = [
+        win.search_input,
+        win.search_button,
+        win.prev_button,
+        win.play_pause_button,
+        win.next_button,
+        win.progress_slider,
+        win.volume_button,
+        win.volume_slider,
+    ]
+
+    assert all(widget.accessibleName() for widget in controls)
+    assert all(widget.toolTip() for widget in controls)
+    assert win.play_pause_button.accessibleName() == "Play"
+
+    win.set_play_state(True)
+    assert win.play_pause_button.accessibleName() == "Pause"
+    win.set_play_state(False)
+    assert win.play_pause_button.accessibleName() == "Play"
+
+    win.volume_slider.setValue(70)
+    win._toggle_mute()
+    assert win.volume_button.accessibleName() == "Unmute"
+    win._toggle_mute()
+    assert win.volume_button.accessibleName() == "Mute"
+
+
+def test_track_row_accessible_name_tracks_state(qtbot):
+    from bandcamp_player.ui.cards import TrackRow
+
+    row = TrackRow(0, "Chamber", "1:10")
+    qtbot.addWidget(row)
+    assert "Track 1" in row.accessibleName()
+    assert "Chamber" in row.accessibleName()
+
+    row.set_active(True)
+    assert "playing" in row.accessibleName()
+
+    row.set_streamable(False)
+    assert "unavailable" in row.accessibleName()
+
+
 def test_volume_button_mutes_and_restores(qtbot):
     from bandcamp_player.ui.main_window import MainWindow
 
@@ -267,6 +314,7 @@ def test_manual_volume_change_clears_mute(qtbot):
 
     assert win._muted is False
     assert win._pre_mute_volume == 40
+    assert win.volume_button.accessibleName() == "Mute"
     win._toggle_mute()
     assert win.volume_slider.value() == 0
     win._toggle_mute()
