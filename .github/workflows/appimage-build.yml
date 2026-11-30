@@ -88,21 +88,11 @@ jobs:
           sha256sum Bandcamp-Player-*.AppImage > Bandcamp-Player-x86_64.AppImage.sha256
           cat Bandcamp-Player-x86_64.AppImage.sha256
 
-      - name: Create Release (manual tag)
-        if: inputs.create-release && inputs.tag-name != ''
+      - name: Create GitHub Release
+        if: inputs.create-release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tag-name }}
-          files: |
-            build/Bandcamp-Player-*.AppImage
-            build/Bandcamp-Player-*.sha256
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Create Release (current tag)
-        if: inputs.create-release && inputs.tag-name == ''
-        uses: softprops/action-gh-release@v2
-        with:
           files: |
             build/Bandcamp-Player-*.AppImage
             build/Bandcamp-Player-*.sha256
