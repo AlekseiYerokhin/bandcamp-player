@@ -1,8 +1,9 @@
-"""Contract tests: run recorded real API responses through the normalizers.
+"""Parser regression tests for recorded Bandcamp API responses.
 
 The fixtures in tests/fixtures/ are verbatim responses captured from the live
-Bandcamp API (search, tralbum_details, band_details). If Bandcamp changes the
-response schema, these tests fail — catching drift before users do.
+Bandcamp API (search, tralbum_details, band_details). These tests detect parser
+regressions against historical responses. They do not detect live schema
+changes. A separate live smoke check covers current Bandcamp data.
 """
 
 import json

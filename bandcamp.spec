@@ -9,7 +9,7 @@ a = Analysis(
     pathex=[],
     binaries=curl_cffi_binaries,
     datas=[
-        ('assets', 'assets'),
+        ('bandcamp_player/assets', 'bandcamp_player/assets'),
         *curl_cffi_datas,
     ],
     hiddenimports=[
@@ -55,5 +55,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon='assets/icon.png',
+    icon='bandcamp_player/assets/icon.png',
 )

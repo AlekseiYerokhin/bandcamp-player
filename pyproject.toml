@@ -1,10 +1,10 @@
 [build-system]
-requires = ["setuptools>=68.0"]
+requires = ["setuptools==84.0.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "bandcamp-player"
-version = "0.1.0"
+version = "0.2.1"
 description = "Bandcamp Player built with Qt6 and VLC"
 requires-python = ">=3.10"
 dependencies = [
@@ -32,6 +32,9 @@ py-modules = ["main"]
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["bandcamp_player*"]
+
+[tool.setuptools.package-data]
+bandcamp_player = ["assets/*.png"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

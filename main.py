@@ -10,6 +10,22 @@ from bandcamp_player.core.controller import Controller
 from bandcamp_player.mpris import MprisService
 from bandcamp_player.ui.main_window import MainWindow
 
+_API_SMOKE_FIELDS = ("type", "title", "band_id", "id")
+
+
+def _api_smoke():
+    from bandcamp_player.core.bandcamp_api import BandcampAPI
+
+    data = BandcampAPI().search("chamber")
+    if not isinstance(data, list) or not data:
+        raise SystemExit("API SMOKE FAILED: no results")
+    for item in data:
+        if not isinstance(item, dict):
+            raise SystemExit("API SMOKE FAILED: invalid result type")
+        if any(item.get(field) is None for field in _API_SMOKE_FIELDS):
+            raise SystemExit("API SMOKE FAILED: missing result field")
+    print(f"API SMOKE OK: {len(data)} results")
+
 
 def main():
     logging.basicConfig(
@@ -17,10 +33,7 @@ def main():
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
     if os.environ.get("BANDCAMP_API_SMOKE"):
-        from bandcamp_player.core.bandcamp_api import BandcampAPI
-
-        data = BandcampAPI().search("chamber")
-        print(f"API SMOKE OK: {len(data)} results")
+        _api_smoke()
         return
     app = QApplication(sys.argv)
     QCoreApplication.setOrganizationName("bandcamp-player")

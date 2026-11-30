@@ -116,13 +116,14 @@ in-memory per-album cache since tokens are valid for a window.
 
 ### Why
 The app is already cross-platform by construction (Qt Widgets + python-vlc +
-stdlib `urllib`), so Windows is a low-cost second platform. A native installer
+`curl_cffi`), so Windows is a low-cost second platform. A native installer
 (`Bandcamp-Player-Setup-x86_64.exe`) opens the app to a much larger audience,
 and the AppImage already runs under WSL2 as a fallback.
 
 ### Takeaways from the Linux/AppImage work
-- **The data layer ports as-is.** `BandcampAPI` is Qt-free and uses only stdlib
-  `urllib`; the Fastly/urllib lesson applies unchanged on Windows.
+- **The data layer ports as-is.** `BandcampAPI` is Qt-free and uses `curl_cffi`
+  for the Chrome TLS fingerprint. Validate the Windows wheel and the Fastly TLS
+  behavior before packaging.
 - **Playback is the only real porting surface.** python-vlc loads `libvlc` via
   ctypes on every platform; the work is locating/bundling `libvlc.dll` +
   `libvlccore.dll` and a trimmed VLC plugin set — the same plugin-selection

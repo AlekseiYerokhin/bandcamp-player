@@ -8,12 +8,25 @@ on:
         type: boolean
         required: false
         default: false
+      tag-name:
+        description: Tag for a manual release. Leave empty for a tag run.
+        type: string
+        required: false
+        default: ''
 
 jobs:
   build-appimage:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag-name || github.ref }}
+
+      - name: Validate release input
+        if: inputs.create-release && inputs.tag-name == ''
+        run: |
+          echo "A manual release requires a tag name." >&2
+          exit 1
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -32,26 +45,28 @@ jobs:
             libgl1 \
             libxkbcommon0
 
-      - name: Cache pip
+      - name: Cache uv
         uses: actions/cache@v4
         with:
-          path: ~/.cache/pip
-          key: pip-${{ runner.os }}-appimage-${{ hashFiles('pyproject.toml') }}
+          path: ~/.cache/uv
+          key: uv-${{ runner.os }}-appimage-${{ hashFiles('uv.lock') }}
 
-      - name: Install Python dependencies
+      - name: Install uv
         run: |
-          python -m pip install --upgrade pip
-          pip install pyinstaller
-          pip install .
+          python -m pip install uv==0.9.15
+
+      - name: Install locked dependencies
+        run: |
+          uv sync --locked --extra dev --python 3.10
 
       - name: Build AppImage
         run: |
           chmod +x packaging/build-appimage.sh
-          packaging/build-appimage.sh
+          uv run --locked --extra dev packaging/build-appimage.sh
 
       - name: Smoke test (bundled VLC MP3 decode)
         run: |
-          packaging/smoke-audio.sh
+          uv run --locked --extra dev env PYTHON=python packaging/smoke-audio.sh
 
       - name: Smoke test (launch offscreen)
         run: |
@@ -59,7 +74,7 @@ jobs:
 
       - name: Smoke test (live API via bundled curl_cffi)
         run: |
-          BANDCAMP_API_SMOKE=1 timeout 30 ./build/Bandcamp-Player-x86_64.AppImage || [ $? -eq 124 ]
+          BANDCAMP_API_SMOKE=1 timeout 30 ./build/Bandcamp-Player-x86_64.AppImage
 
       - name: Upload AppImage
         uses: actions/upload-artifact@v4
@@ -73,8 +88,19 @@ jobs:
           sha256sum Bandcamp-Player-*.AppImage > Bandcamp-Player-x86_64.AppImage.sha256
           cat Bandcamp-Player-x86_64.AppImage.sha256
 
-      - name: Create Release
-        if: inputs.create-release
+      - name: Create Release (manual tag)
+        if: inputs.create-release && inputs.tag-name != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag-name }}
+          files: |
+            build/Bandcamp-Player-*.AppImage
+            build/Bandcamp-Player-*.sha256
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create Release (current tag)
+        if: inputs.create-release && inputs.tag-name == ''
         uses: softprops/action-gh-release@v2
         with:
           files: |
