@@ -84,9 +84,9 @@ class _PlayerInterface(ServiceInterface):
 
     @Volume.setter
     def Volume(self, value):
-        self._service._volume = max(0.0, min(1.0, value))
-        self._service.volume_requested.emit(self._service._volume)
-        self.emit_properties_changed({"Volume": self._service._volume})
+        volume = max(0.0, min(1.0, value))
+        self._service.set_volume(volume)
+        self._service.volume_requested.emit(volume)
 
     @dbus_property(access=PropertyAccess.READ)
     def Position(self) -> "x":
@@ -280,6 +280,13 @@ class MprisService(QObject):
 
     def is_current_track(self, track_id: str) -> bool:
         return bool(self._track_id) and track_id == self._track_id
+
+    def set_volume(self, volume: float):
+        volume = max(0.0, min(1.0, volume))
+        if volume == self._volume:
+            return
+        self._volume = volume
+        self._emit({"Volume": volume})
 
     def set_position_ms(self, position_ms: int):
         self._position = position_ms * 1000  # MPRIS uses microseconds

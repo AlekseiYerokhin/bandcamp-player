@@ -65,7 +65,10 @@ class Controller(QObject):
             self.mpris.volume_requested.connect(self._on_mpris_volume)
 
     def _setup_player(self):
-        self.player.set_volume(self.window.get_volume())
+        volume = self.window.get_volume()
+        self.player.set_volume(volume)
+        if self.mpris is not None:
+            self.mpris.set_volume(volume / 100)
 
     def _on_window_closing(self):
         self.engine.cleanup()
@@ -478,6 +481,8 @@ class Controller(QObject):
 
     def _on_volume_changed(self, value: int):
         self.player.set_volume(value)
+        if self.mpris is not None:
+            self.mpris.set_volume(value / 100)
 
     def _on_position_changed(self, position: int):
         duration = self.player.get_length()

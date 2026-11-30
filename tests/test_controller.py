@@ -473,6 +473,7 @@ class FakeMpris(QObject):
         self.playback_status = None
         self.position_ms = None
         self.seeked_ms = None
+        self.volume = 1.0
 
     def set_track(self, title, artist="", album="", duration_ms=0, art_url=""):
         self.track_args = (title, artist, album, duration_ms, art_url)
@@ -487,6 +488,9 @@ class FakeMpris(QObject):
 
     def set_position_ms(self, ms):
         self.position_ms = ms
+
+    def set_volume(self, volume):
+        self.volume = volume
 
     def emit_seeked(self, ms):
         self.seeked_ms = ms
@@ -518,13 +522,25 @@ def _load_two_track_album(ctrl):
     }, "")
 
 
+def test_mpris_initial_volume_matches_ui(mpris_harness):
+    _ctrl, _engine, _player, win, mpris = mpris_harness
+    assert mpris.volume == win.get_volume() / 100
+
+
 def test_mpris_volume_uses_float_signal(mpris_harness):
-    _ctrl, _engine, player, win, mpris = mpris_harness
-    mpris.volume_requested.emit(0.35)
+    ctrl, _engine, player, win, mpris = mpris_harness
+    ctrl._on_mpris_volume(0.35)
     assert player.volume == 35
     assert win.get_volume() == 35
-    mpris.volume_requested.emit(1.0)
+    assert mpris.volume == 0.35
+    ctrl._on_mpris_volume(1.0)
     assert player.volume == 100
+
+
+def test_ui_volume_updates_mpris(mpris_harness):
+    _ctrl, _engine, _player, win, mpris = mpris_harness
+    win.volume_slider.setValue(42)
+    assert mpris.volume == 0.42
 
 
 def test_mpris_pause_after_last_track_restarts_album(mpris_harness):

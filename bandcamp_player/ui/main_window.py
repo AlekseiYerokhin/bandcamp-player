@@ -444,7 +444,8 @@ class MainWindow(QMainWindow):
             self.volume_slider.setValue(0)
 
     def _remember_volume(self, value):
-        if not self._muted and value > 0:
+        if value > 0:
+            self._muted = False
             self._pre_mute_volume = value
 
     def _update_volume_icon(self, value):

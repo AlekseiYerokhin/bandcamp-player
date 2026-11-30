@@ -69,6 +69,15 @@ def test_volume_setter_clamps_and_emits_float(service):
     assert captured == [1.0, 0.0, 0.35]
 
 
+def test_set_volume_updates_property_value(service):
+    service.set_volume(0.42)
+    assert service._volume == 0.42
+    service.set_volume(2.0)
+    assert service._volume == 1.0
+    service.set_volume(-1.0)
+    assert service._volume == 0.0
+
+
 def test_command_signal_is_str_int(service):
     # The bug that shipped: Signal(str, int) truncating floats. Verify the
     # signal signature carries an int for commands, not a float.

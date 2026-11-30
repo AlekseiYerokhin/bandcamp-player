@@ -187,6 +187,25 @@ def test_volume_button_unmutes_from_zero(qtbot):
     assert win.volume_slider.value() == 70
 
 
+def test_manual_volume_change_clears_mute(qtbot):
+    from bandcamp_player.ui.main_window import MainWindow
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.volume_slider.setValue(70)
+    win._toggle_mute()
+    assert win._muted is True
+
+    win.volume_slider.setValue(40)
+
+    assert win._muted is False
+    assert win._pre_mute_volume == 40
+    win._toggle_mute()
+    assert win.volume_slider.value() == 0
+    win._toggle_mute()
+    assert win.volume_slider.value() == 40
+
+
 def test_track_row_keeps_grey_after_highlight(qtbot):
     from bandcamp_player.ui.cards import TrackRow
 
