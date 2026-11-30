@@ -462,17 +462,25 @@ def test_track_search_result_fetches_tralbum(harness):
 
 class FakeMpris(QObject):
     command_requested = Signal(str, int)
+    set_position_requested = Signal(str, 'qint64')
     volume_requested = Signal(float)
 
     def __init__(self):
         super().__init__()
         self.track_args = None
+        self.track_id = ""
+        self.track_seq = 0
         self.playback_status = None
         self.position_ms = None
         self.seeked_ms = None
 
     def set_track(self, title, artist="", album="", duration_ms=0, art_url=""):
         self.track_args = (title, artist, album, duration_ms, art_url)
+        self.track_seq += 1
+        self.track_id = f"/org/mpris/MediaPlayer2/Track/{self.track_seq}"
+
+    def is_current_track(self, track_id):
+        return bool(self.track_id) and track_id == self.track_id
 
     def set_playback(self, status, metadata=None):
         self.playback_status = status
@@ -583,9 +591,39 @@ def test_pause_command_does_not_resume(mpris_harness):
 def test_mpris_set_position_seeks_player(mpris_harness):
     ctrl, _engine, player, _win, mpris = mpris_harness
     _load_two_track_album(ctrl)
-    ctrl._on_mpris_command("set_position", 5000000)
+    ctrl._play_track(0)
+    mpris.set_position_requested.emit(mpris.track_id, 5000000)
     assert player._time == 5000
     assert mpris.seeked_ms == 5000
+
+
+def test_mpris_set_position_ignores_old_track(mpris_harness):
+    ctrl, _engine, player, _win, mpris = mpris_harness
+    _load_two_track_album(ctrl)
+    ctrl._play_track(0)
+    player._time = 1000
+    mpris.set_position_requested.emit("/org/mpris/MediaPlayer2/Track/999", 5000000)
+    assert player._time == 1000
+
+
+def test_mpris_position_is_clamped(mpris_harness):
+    ctrl, _engine, player, _win, mpris = mpris_harness
+    _load_two_track_album(ctrl)
+    ctrl._play_track(0)
+    player._length = 70000
+    mpris.set_position_requested.emit(mpris.track_id, 999000000)
+    assert player._time == 70000
+    mpris.set_position_requested.emit(mpris.track_id, -5000000)
+    assert player._time == 0
+
+
+def test_mpris_stop_publishes_stopped(mpris_harness):
+    ctrl, _engine, _player, _win, mpris = mpris_harness
+    _load_two_track_album(ctrl)
+    ctrl._play_track(0)
+    ctrl._on_mpris_command("stop", 0)
+    assert mpris.playback_status == "Stopped"
+    assert mpris.position_ms == 0
 
 
 def test_mpris_seek_emits_seeked(mpris_harness):

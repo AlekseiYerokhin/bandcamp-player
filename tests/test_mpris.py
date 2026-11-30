@@ -123,12 +123,12 @@ def test_set_navigation_updates_can_go_props(service):
     assert player.CanGoPrevious is False
 
 
-def test_command_signal_carries_64bit_position(service):
+def test_set_position_signal_carries_track_and_64bit_position(service):
     # SetPosition takes microseconds; a >35-minute track overflows 32-bit int.
     got = []
-    service.command_requested.connect(lambda c, a: got.append((c, a)))
-    service._notify("set_position", 2147483648)  # 2^31 microseconds
-    assert got == [("set_position", 2147483648)]
+    service.set_position_requested.connect(lambda track_id, position: got.append((track_id, position)))
+    _PlayerInterface(service).SetPosition("/org/mpris/MediaPlayer2/Track/1", 2147483648)
+    assert got == [("/org/mpris/MediaPlayer2/Track/1", 2147483648)]
 
 
 def test_commands_notify(service):
@@ -138,12 +138,49 @@ def test_commands_notify(service):
     _PlayerInterface(service).Pause()
     _PlayerInterface(service).Next()
     _PlayerInterface(service).Seek(1000000)
-    _PlayerInterface(service).SetPosition("/org/mpris/MediaPlayer2/Track/1", 5000000)
-    assert got == [("play", 0), ("pause", 0), ("next", 0), ("seek", 1000000), ("set_position", 5000000)]
+    assert got == [("play", 0), ("pause", 0), ("next", 0), ("seek", 1000000)]
 
 
-def test_seeked_signal_exists(service):
-    assert hasattr(_PlayerInterface(service), "Seeked")
+def test_seeked_signal_has_position_signature(service):
+    player = _PlayerInterface(service)
+    signals = player._ServiceInterface__signals
+    seeked = next(item for item in signals if item.name == "Seeked")
+    assert seeked.signature == "x"
+    assert player.Seeked(5000) == 5000
+
+
+def test_track_identity_tracks_latest_metadata(service):
+    service.set_track("One")
+    first_id = service._track_id
+    service.set_track("Two")
+    second_id = service._track_id
+    assert first_id != second_id
+    assert service.is_current_track(first_id) is False
+    assert service.is_current_track(second_id) is True
+
+
+def test_emit_seeked_updates_position(service):
+    service.emit_seeked(5000)
+    assert service._position == 5000000
+
+
+def test_startup_failure_is_reported(service, monkeypatch):
+    messages = []
+    service.startup_failed.connect(messages.append)
+
+    async def fail_setup():
+        service._error = RuntimeError("no session bus")
+
+    monkeypatch.setattr(service, "_setup", fail_setup)
+    service._run()
+
+    assert messages == ["no session bus"]
+    assert service._ready is False
+
+
+def test_stop_without_loop_is_safe(service):
+    service.stop()
+    assert service._thread is None
 
 
 def test_emit_is_noop_without_loop(service):

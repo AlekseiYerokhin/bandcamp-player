@@ -9,6 +9,7 @@ play/pause/next/previous control plus now-playing metadata.
 # signature strings (e.g. "b", "x", "as", "a{sv}"), not forward references.
 
 import asyncio
+import logging
 import threading
 
 from dbus_next import Variant
@@ -19,6 +20,7 @@ from PySide6.QtCore import QObject, Signal
 SERVICE_NAME = "org.mpris.MediaPlayer2.bandcamp_player"
 OBJECT_PATH = "/org/mpris/MediaPlayer2"
 _TRACK_ID_BASE = "/org/mpris/MediaPlayer2/Track"
+logger = logging.getLogger(__name__)
 
 
 class _RootInterface(ServiceInterface):
@@ -160,24 +162,28 @@ class _PlayerInterface(ServiceInterface):
 
     @method()
     def SetPosition(self, track_id: "o", position: "x"):
-        self._service._notify("set_position", position)
+        self._service.set_position_requested.emit(track_id, position)
 
     @signal()
-    def Seeked(self, position: "x"):
+    def Seeked(self, position: "x") -> "x":
         """Emitted when the playhead jumps without a direct seek request."""
+        return position
 
 
 class MprisService(QObject):
     """Owns the MPRIS D-Bus service in a background asyncio thread."""
 
     command_requested = Signal(str, 'qint64')
+    set_position_requested = Signal(str, 'qint64')
     volume_requested = Signal(float)
+    startup_failed = Signal(str)
 
     def __init__(self, identity: str = "Bandcamp Player", parent=None):
         super().__init__(parent)
         self._identity = identity
         self._playback_status = "Stopped"
         self._metadata: dict[str, Variant] = {}
+        self._track_id = ""
         self._volume = 1.0
         self._position = 0
         self._can_go_next = False
@@ -188,17 +194,48 @@ class MprisService(QObject):
         self._loop: asyncio.AbstractEventLoop | None = None
         self._bus = None
         self._player_iface: _PlayerInterface | None = None
+        self._thread: threading.Thread | None = None
 
     def start(self):
-        thread = threading.Thread(target=self._run, daemon=True, name="mpris")
-        thread.start()
+        if self._thread is not None and self._thread.is_alive():
+            return
+        self._thread = threading.Thread(target=self._run, daemon=True, name="mpris")
+        self._thread.start()
+
+    def stop(self):
+        loop = self._loop
+        if loop is None or loop.is_closed():
+            if self._thread is not None:
+                self._thread.join(timeout=2)
+            return
+
+        def shutdown():
+            if self._bus is not None:
+                self._bus.disconnect()
+            loop.stop()
+
+        loop.call_soon_threadsafe(shutdown)
+        if self._thread is not None:
+            self._thread.join(timeout=2)
+        self._loop = None
 
     def _run(self):
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
         self._loop = loop
-        loop.run_until_complete(self._setup())
-        loop.run_forever()  # serve D-Bus requests
+        try:
+            loop.run_until_complete(self._setup())
+            if not self._ready:
+                message = str(self._error or "MPRIS setup failed")
+                logger.warning("MPRIS unavailable: %s", message)
+                self.startup_failed.emit(message)
+                return
+            loop.run_forever()  # serve D-Bus requests
+        finally:
+            self._ready = False
+            if not loop.is_closed():
+                loop.run_until_complete(loop.shutdown_asyncgens())
+                loop.close()
 
     async def _setup(self):
         try:
@@ -215,8 +252,9 @@ class MprisService(QObject):
 
     def set_track(self, title, artist="", album="", duration_ms=0, art_url=""):
         self._track_seq += 1
+        self._track_id = f"{_TRACK_ID_BASE}/{self._track_seq}"
         metadata: dict[str, Variant] = {
-            "mpris:trackid": Variant("o", f"{_TRACK_ID_BASE}/{self._track_seq}"),
+            "mpris:trackid": Variant("o", self._track_id),
             "xesam:title": Variant("s", title),
         }
         if artist:
@@ -240,13 +278,17 @@ class MprisService(QObject):
             changes["Metadata"] = metadata
         self._emit(changes)
 
+    def is_current_track(self, track_id: str) -> bool:
+        return bool(self._track_id) and track_id == self._track_id
+
     def set_position_ms(self, position_ms: int):
         self._position = position_ms * 1000  # MPRIS uses microseconds
 
     def emit_seeked(self, position_ms: int):
+        self.set_position_ms(position_ms)
         if self._loop is not None and self._player_iface is not None:
             self._loop.call_soon_threadsafe(
-                lambda: self._player_iface.Seeked(position_ms * 1000))
+                lambda: self._player_iface.Seeked(self._position))
 
     def set_navigation(self, can_go_next: bool, can_go_previous: bool):
         changes = {}

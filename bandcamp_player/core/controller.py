@@ -61,6 +61,7 @@ class Controller(QObject):
         self.window.seek_requested.connect(self._on_seek_requested)
         if self.mpris is not None:
             self.mpris.command_requested.connect(self._on_mpris_command)
+            self.mpris.set_position_requested.connect(self._on_mpris_set_position)
             self.mpris.volume_requested.connect(self._on_mpris_volume)
 
     def _setup_player(self):
@@ -391,7 +392,6 @@ class Controller(QObject):
             "previous": lambda arg: self._on_prev_clicked(),
             "stop": self._mpris_stop,
             "seek": self._mpris_seek,
-            "set_position": self._mpris_set_position,
             "raise": self._mpris_raise,
             "quit": lambda arg: self.window.quit(),
         }
@@ -407,15 +407,25 @@ class Controller(QObject):
     def _mpris_stop(self, arg):
         self.player.stop()
         self._playing = False
-        self._set_mpris_playing(False)
+        if self.mpris is not None:
+            self.mpris.set_position_ms(0)
+            self.mpris.set_playback("Stopped")
 
     def _mpris_seek(self, arg):
         current = self.player.get_time()
-        self.player.set_position(max(0, current + arg // 1000))
-        self._mpris_seeked()
+        self._seek_to_ms(current + arg // 1000)
 
-    def _mpris_set_position(self, arg):
-        self.player.set_position(arg // 1000)
+    def _on_mpris_set_position(self, track_id: str, position: int):
+        if self.mpris is None or not self.mpris.is_current_track(track_id):
+            return
+        self._seek_to_ms(position // 1000)
+
+    def _seek_to_ms(self, position_ms: int):
+        position_ms = max(0, position_ms)
+        duration = self.player.get_length()
+        if duration > 0:
+            position_ms = min(position_ms, duration)
+        self.player.set_position(position_ms)
         self._mpris_seeked()
 
     def _mpris_raise(self, arg):
