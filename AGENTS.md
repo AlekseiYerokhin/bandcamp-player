@@ -100,8 +100,12 @@ main.py -> Controller -> BandcampEngine -> BandcampAPI  (data, worker threads)
   albums (`{id}_3.jpg` → 404). Build album/track images from `art_id` instead.
   Artist `img` is fine as-is.
 - **VLC plugin set is intentionally trimmed** in `packaging/build-appimage.sh`.
-  If audio stops working, the missing plugin is usually a demuxer — MP3 needs
-  `demux/libes_plugin.so` + `packetizer/libpacketizer_mpegaudio_plugin.so`.
+  Missing required plugins fail the build. If audio stops working, the missing
+  plugin is usually a demuxer or audio converter. MP3 needs
+  `demux/libes_plugin.so`, `packetizer/libpacketizer_mpegaudio_plugin.so`, and
+  `audio_filter/libaudio_format_plugin.so`. The build also bundles and
+  validates the full non-system VLC library closure.
+  `packaging/smoke-audio.sh` checks real MP3 decoding.
 - **`bandcamp.spec` `_STRIP_BINARIES`** removes bundled `libvlc`/FFmpeg/
   fontconfig copies so they don't shadow the AppImage's own libraries. Don't
   remove it without testing playback in the built AppImage.
