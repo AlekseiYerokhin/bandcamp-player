@@ -24,7 +24,7 @@ jobs:
   verify:
     runs-on: ubuntu-22.04
     env:
-      EXPECTED_VERSION: ${{ github.event_name == 'push' && github.ref_name || inputs.tag_name }}
+      EXPECTED_VERSION: ${{ inputs.tag_name || (github.event_name == 'push' && github.ref_name || '') }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -80,4 +80,4 @@ jobs:
     uses: ./.github/workflows/appimage-build.yml
     with:
       create-release: ${{ github.event_name == 'push' || inputs.create_release }}
-      tag-name: ${{ inputs.tag_name || '' }}
+      tag-name: ${{ inputs.tag_name || (github.event_name == 'push' && github.ref_name || '') }}
