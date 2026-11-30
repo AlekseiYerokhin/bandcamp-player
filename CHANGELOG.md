@@ -5,6 +5,47 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-11-30
+
+### Added
+
+- Persistent error views with Retry actions for search, artist, and album
+  requests.
+- Accessible names, tooltips, and dynamic state names for playback controls
+  and track rows.
+- A complete VLC dependency closure in the AppImage.
+- A required VLC plugin manifest and a library dependency validation step.
+- A real MP3 decode smoke test for bundled VLC libraries.
+- Real libVLC, private D-Bus MPRIS, and image reply integration tests.
+- A locked `uv` development environment and tag version checks.
+- Deterministic CI and release environments from `uv.lock`.
+
+### Changed
+
+- Search, artist, and album requests share one navigation generation.
+- The playback queue stores its album metadata.
+- Queue refreshes use a separate request path with one retry for each track.
+- Playback state and the position timer use libVLC events.
+- MPRIS now validates track seeks, clamps positions, reports `Stopped`, and
+  shuts down cleanly.
+- MPRIS and UI volume stay synchronized in both directions.
+- Image cancellation is scoped to each view.
+- Loading views appear before network responses arrive.
+- The API client validates HTTP status and payload types.
+- Release tags require lint, tests, and a version check.
+- Manual releases require an existing tag.
+
+### Fixed
+
+- Overlapping cards in responsive grids.
+- Stale navigation responses that replaced newer views.
+- Stale stream URLs replaced by list position.
+- Queue state and metadata corruption from unavailable tracks.
+- Mute state after a manual nonzero volume change.
+- Stale album and artist artwork after failed image loads.
+- HTTP error bodies accepted as successful API responses.
+- Icon assets missing from installed packages.
+
 ## [0.2.1] - 2026-11-12
 
 ### Fixed
