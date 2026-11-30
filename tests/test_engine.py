@@ -21,7 +21,9 @@ def test_stale_search_response_is_dropped(monkeypatch):
         return [{"type": "album", "title": "fast"}]
 
     monkeypatch.setattr(engine._api, "search", fake_search)
-    engine.search_results_ready.connect(lambda ok, data, err: emitted.append((ok, data)))
+    engine.search_results_ready.connect(
+        lambda ok, data, err, navigation_id: emitted.append((ok, data))
+    )
 
     engine.search("slow")  # id 1, completes last
     engine.search("fast")  # id 2, completes first
@@ -50,7 +52,9 @@ def test_stale_album_response_is_dropped(monkeypatch):
         return {"title": "fast"}
 
     monkeypatch.setattr(engine._api, "tralbum_details", fake_tralbum)
-    engine.album_data_ready.connect(lambda ok, data, err: emitted.append((ok, data.get("title"))))
+    engine.album_data_ready.connect(
+        lambda ok, data, err, navigation_id: emitted.append((ok, data.get("title")))
+    )
 
     engine.get_album_data(1, 1, "a")  # id 1, completes last
     engine.get_album_data(1, 2, "a")  # id 2, completes first
@@ -61,6 +65,46 @@ def test_stale_album_response_is_dropped(monkeypatch):
         time.sleep(0.02)
 
     assert emitted == [(True, "fast")]
+
+
+def test_stale_cross_type_response_is_dropped(monkeypatch):
+    from PySide6.QtCore import QCoreApplication
+
+    from bandcamp_player.core.engine import BandcampEngine
+
+    app = QCoreApplication.instance() or QCoreApplication([])
+    engine = BandcampEngine()
+    emitted = []
+
+    def fake_search(query, include_tracks=False):
+        time.sleep(0.3)
+        return [{"type": "album", "title": "slow"}]
+
+    def fake_band(band_id):
+        return {"name": "fast artist"}
+
+    monkeypatch.setattr(engine._api, "search", fake_search)
+    monkeypatch.setattr(engine._api, "band_details", fake_band)
+    engine.search_results_ready.connect(
+        lambda ok, data, err, navigation_id: emitted.append(
+            ("search", data, navigation_id)
+        )
+    )
+    engine.artist_data_ready.connect(
+        lambda ok, data, err, navigation_id: emitted.append(
+            ("artist", data, navigation_id)
+        )
+    )
+
+    engine.search("slow", navigation_id=10)  # completes last
+    engine.get_artist_data(7, navigation_id=11)  # completes first
+
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.02)
+
+    assert emitted == [("artist", {"name": "fast artist"}, 11)]
 
 
 def test_search_failure_carries_error_message(monkeypatch):
@@ -77,7 +121,9 @@ def test_search_failure_carries_error_message(monkeypatch):
         raise BandcampAPIError("HTTP 503")
 
     monkeypatch.setattr(engine._api, "search", fail_search)
-    engine.search_results_ready.connect(lambda ok, data, err: emitted.append((ok, data, err)))
+    engine.search_results_ready.connect(
+        lambda ok, data, err, navigation_id: emitted.append((ok, data, err))
+    )
 
     engine.search("x")
 

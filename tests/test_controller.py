@@ -7,25 +7,37 @@ from bandcamp_player.ui.main_window import MainWindow
 
 
 class FakeEngine(QObject):
-    search_results_ready = Signal(bool, list, str)
-    album_data_ready = Signal(bool, dict, str)
-    artist_data_ready = Signal(bool, dict, str)
+    search_results_ready = Signal(bool, list, str, int)
+    album_data_ready = Signal(bool, dict, str, int)
+    artist_data_ready = Signal(bool, dict, str, int)
 
     def __init__(self):
         super().__init__()
         self.searches = []
+        self.search_navigation_ids = []
         self.artist_calls = []
+        self.artist_navigation_ids = []
         self.album_calls = []
+        self.album_navigation_ids = []
         self.cleaned_up = False
 
-    def search(self, query):
+    def search(self, query, navigation_id=None):
         self.searches.append(query)
+        self.search_navigation_ids.append(navigation_id)
 
-    def get_artist_data(self, band_id):
+    def get_artist_data(self, band_id, navigation_id=None):
         self.artist_calls.append(band_id)
+        self.artist_navigation_ids.append(navigation_id)
 
-    def get_album_data(self, band_id, tralbum_id, tralbum_type="a"):
+    def get_album_data(
+        self,
+        band_id,
+        tralbum_id,
+        tralbum_type="a",
+        navigation_id=None,
+    ):
         self.album_calls.append((band_id, tralbum_id, tralbum_type))
+        self.album_navigation_ids.append(navigation_id)
 
     def cleanup(self):
         self.cleaned_up = True
@@ -134,6 +146,55 @@ def test_album_flow_and_track_play(harness):
     ctrl._play_track(1)
     assert ctrl._queue.index == 1
     assert player.url == "https://stream/2"
+
+
+def test_stale_cross_type_responses_do_not_change_views(harness):
+    ctrl, engine, _player, win = harness
+    ctrl._on_search_requested("old query")
+    search_navigation_id = engine.search_navigation_ids[-1]
+    ctrl._on_artist_clicked(1)
+    artist_navigation_id = engine.artist_navigation_ids[-1]
+    ctrl._on_album_clicked(2, 3, "a")
+    album_navigation_id = engine.album_navigation_ids[-1]
+    assert (search_navigation_id, artist_navigation_id, album_navigation_id) == (1, 2, 3)
+
+    ctrl._on_album_data(True, {
+        "title": "Current album",
+        "tracks": [],
+    }, "", album_navigation_id)
+    ctrl._on_search_results(True, [
+        {"type": "album", "title": "Old result", "artist": "Old",
+         "band_id": 1, "id": 2, "image_url": "", "url": ""},
+    ], "", search_navigation_id)
+    ctrl._on_artist_data(True, {
+        "name": "Old artist",
+        "image_url": "",
+        "albums": [{"title": "Old album", "item_id": 1, "item_type": "album"}],
+    }, "", artist_navigation_id)
+
+    assert ctrl._nav_stack[-1] == "album"
+    assert win.stacked_widget.currentWidget() is win.tracklist_widget
+    assert win.album_title_label.text() == "Current album"
+    assert win.results_layout.count() == 1
+    assert "Searching" in win.results_layout.itemAt(0).widget().text()
+    assert win.artist_name_label.text() == "Artist Name"
+
+
+def test_back_drops_pending_artist_response(harness):
+    ctrl, engine, _player, win = harness
+    ctrl._on_artist_clicked(1)
+    navigation_id = engine.artist_navigation_ids[-1]
+    ctrl._on_back()
+
+    ctrl._on_artist_data(True, {
+        "name": "Late artist",
+        "image_url": "",
+        "albums": [],
+    }, "", navigation_id)
+
+    assert ctrl._nav_stack == ["search"]
+    assert win.stacked_widget.currentWidget() is win.search_results_widget
+    assert win.artist_name_label.text() == "Artist Name"
 
 
 def test_back_navigation_uses_stack(harness):
@@ -254,7 +315,7 @@ def test_search_signal_wiring(harness, qtbot):
     engine.search_results_ready.emit(True, [
         {"type": "album", "title": "Tears of Joy", "artist": "Chamber",
          "band_id": 1, "id": 2, "image_url": "", "url": ""},
-    ], "")
+    ], "", ctrl._navigation_id)
     qtbot.wait(100)
     assert win.results_layout.count() == 1  # one section widget
 

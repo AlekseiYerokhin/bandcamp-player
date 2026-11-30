@@ -212,17 +212,17 @@ def test_play_pause_click_drives_player(qtbot):
     from bandcamp_player.ui.main_window import MainWindow
 
     class FakeEngine(QObject):
-        search_results_ready = Signal(bool, list, str)
-        album_data_ready = Signal(bool, dict, str)
-        artist_data_ready = Signal(bool, dict, str)
+        search_results_ready = Signal(bool, list, str, int)
+        album_data_ready = Signal(bool, dict, str, int)
+        artist_data_ready = Signal(bool, dict, str, int)
 
-        def search(self, q):
+        def search(self, q, navigation_id=None):
             pass
 
-        def get_artist_data(self, b):
+        def get_artist_data(self, b, navigation_id=None):
             pass
 
-        def get_album_data(self, *a):
+        def get_album_data(self, *a, **kwargs):
             pass
 
         def cleanup(self):
