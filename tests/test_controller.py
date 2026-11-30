@@ -9,6 +9,7 @@ from bandcamp_player.ui.main_window import MainWindow
 class FakeEngine(QObject):
     search_results_ready = Signal(bool, list, str, int)
     album_data_ready = Signal(bool, dict, str, int)
+    album_refresh_ready = Signal(bool, dict, str, int)
     artist_data_ready = Signal(bool, dict, str, int)
 
     def __init__(self):
@@ -19,6 +20,8 @@ class FakeEngine(QObject):
         self.artist_navigation_ids = []
         self.album_calls = []
         self.album_navigation_ids = []
+        self.refresh_calls = []
+        self.refresh_request_ids = []
         self.cleaned_up = False
 
     def search(self, query, navigation_id=None):
@@ -38,6 +41,16 @@ class FakeEngine(QObject):
     ):
         self.album_calls.append((band_id, tralbum_id, tralbum_type))
         self.album_navigation_ids.append(navigation_id)
+
+    def refresh_album_data(
+        self,
+        band_id,
+        tralbum_id,
+        tralbum_type="a",
+        request_id=None,
+    ):
+        self.refresh_calls.append((band_id, tralbum_id, tralbum_type))
+        self.refresh_request_ids.append(request_id)
 
     def cleanup(self):
         self.cleaned_up = True
@@ -486,18 +499,123 @@ def test_playback_error_refreshes_stale_url(harness):
             {"title": "1", "duration": 1000, "url": "old/1"},
             {"title": "2", "duration": 1000, "url": "old/2"},
         ],
-    }, "")
+    }, "", engine.album_navigation_ids[-1])
     ctrl._play_track(0)
     assert player.url == "old/1"
     ctrl._on_playback_error()
-    assert engine.album_calls == [(4199458029, 609345249, "a")] * 2
-    ctrl._on_album_data(True, {
+    assert engine.refresh_calls == [(4199458029, 609345249, "a")]
+    request_id = engine.refresh_request_ids[-1]
+    ctrl._on_album_refresh(True, {
         "title": "A", "tracks": [
             {"title": "1", "duration": 1000, "url": "fresh/1"},
             {"title": "2", "duration": 1000, "url": "fresh/2"},
         ],
-    }, "")
+    }, "", request_id)
     assert player.url == "fresh/1"
+    assert ctrl._pending_queue_refresh_id is None
+
+
+def test_failed_queue_refresh_allows_album_navigation(harness):
+    ctrl, engine, _player, win = harness
+    ctrl._on_album_clicked(1, 2, "a")
+    ctrl._on_album_data(True, {
+        "title": "Playing album",
+        "tracks": [{"title": "1", "duration": 1000, "url": "old/1"}],
+    }, "", engine.album_navigation_ids[-1])
+    ctrl._play_track(0)
+    ctrl._on_playback_error()
+    request_id = engine.refresh_request_ids[-1]
+
+    ctrl._on_album_refresh(False, {}, "Network error", request_id)
+    assert ctrl._pending_queue_refresh_id is None
+    assert "Network error" in win.statusBar().currentMessage()
+
+    ctrl._on_album_clicked(3, 4, "a")
+    ctrl._on_album_data(True, {
+        "title": "Selected album",
+        "tracks": [],
+    }, "", engine.album_navigation_ids[-1])
+
+    assert win.album_title_label.text() == "Selected album"
+    assert win.stacked_widget.currentWidget() is win.tracklist_widget
+
+
+def test_queue_refresh_does_not_replace_new_album_view(harness):
+    ctrl, engine, player, win = harness
+    ctrl._on_album_clicked(1, 2, "a")
+    ctrl._on_album_data(True, {
+        "title": "Playing album",
+        "tracks": [{"title": "1", "duration": 1000, "url": "old/1"}],
+    }, "", engine.album_navigation_ids[-1])
+    ctrl._play_track(0)
+    ctrl._on_playback_error()
+    request_id = engine.refresh_request_ids[-1]
+
+    ctrl._on_album_clicked(3, 4, "a")
+    ctrl._on_album_data(True, {
+        "title": "Selected album",
+        "tracks": [{"title": "x", "duration": 1000, "url": "selected/x"}],
+    }, "", engine.album_navigation_ids[-1])
+    ctrl._on_album_refresh(True, {
+        "title": "Playing album",
+        "tracks": [{"title": "1", "duration": 1000, "url": "fresh/1"}],
+    }, "", request_id)
+
+    assert win.album_title_label.text() == "Selected album"
+    assert ctrl._view_tracks[0]["url"] == "selected/x"
+    assert ctrl._queue.current()["url"] == "fresh/1"
+    assert player.url == "fresh/1"
+
+
+def test_track_selection_drops_old_queue_refresh(harness):
+    ctrl, engine, player, _win = harness
+    ctrl._on_album_clicked(1, 2, "a")
+    ctrl._on_album_data(True, {
+        "title": "A", "tracks": [
+            {"title": "1", "duration": 1000, "url": "old/1"},
+            {"title": "2", "duration": 1000, "url": "old/2"},
+        ],
+    }, "", engine.album_navigation_ids[-1])
+    ctrl._play_track(0)
+    ctrl._on_playback_error()
+    request_id = engine.refresh_request_ids[-1]
+
+    ctrl._play_track(1)
+    assert player.url == "old/2"
+    ctrl._on_album_refresh(True, {
+        "title": "A", "tracks": [
+            {"title": "1", "duration": 1000, "url": "fresh/1"},
+            {"title": "2", "duration": 1000, "url": "fresh/2"},
+        ],
+    }, "", request_id)
+
+    assert player.url == "old/2"
+    assert ctrl._pending_queue_refresh_id is None
+
+
+def test_repeated_playback_errors_allow_one_refresh(harness):
+    ctrl, engine, player, win = harness
+    ctrl._on_album_clicked(1, 2, "a")
+    ctrl._on_album_data(True, {
+        "title": "A",
+        "tracks": [{"title": "1", "duration": 1000, "url": "old/1"}],
+    }, "", engine.album_navigation_ids[-1])
+    ctrl._play_track(0)
+
+    ctrl._on_playback_error()
+    ctrl._on_playback_error()
+    assert len(engine.refresh_calls) == 1
+    request_id = engine.refresh_request_ids[-1]
+    ctrl._on_album_refresh(True, {
+        "title": "A",
+        "tracks": [{"title": "1", "duration": 1000, "url": "fresh/1"}],
+    }, "", request_id)
+    assert player.url == "fresh/1"
+
+    ctrl._on_playback_error()
+    assert len(engine.refresh_calls) == 1
+    assert ctrl._pending_queue_refresh_id is None
+    assert "Playback error" in win.statusBar().currentMessage()
 
 
 def test_prev_restarts_when_past_three_seconds(harness):

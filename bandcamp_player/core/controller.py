@@ -25,7 +25,9 @@ class Controller(QObject):
         self._queue = PlaybackQueue()
         self._queue_album_key: tuple | None = None
         self._playing = False
-        self._refreshing_queue = False
+        self._queue_refresh_id = 0
+        self._pending_queue_refresh_id: int | None = None
+        self._retried_track_key: tuple | None = None
         self._navigation_id = 0
         self._nav_stack: list[str] = ['search']
 
@@ -43,6 +45,7 @@ class Controller(QObject):
         self.window.back_requested.connect(self._on_back)
         self.engine.search_results_ready.connect(self._on_search_results)
         self.engine.album_data_ready.connect(self._on_album_data)
+        self.engine.album_refresh_ready.connect(self._on_album_refresh)
         self.engine.artist_data_ready.connect(self._on_artist_data)
 
         self.player.position_changed.connect(self._on_position_changed)
@@ -170,18 +173,32 @@ class Controller(QObject):
         if not self._is_current_navigation(navigation_id):
             return
         if success:
-            if self._refreshing_queue:
-                self._refreshing_queue = False
-                self._refresh_queue_urls(data)
-                track = self._queue.current()
-                if track and track.get('url'):
-                    self._play_current()
-                else:
-                    self.window.show_status("Playback error")
-                return
             self._display_album(data)
         else:
             self.window.show_status(error or "Failed to load album")
+
+    def _on_album_refresh(
+        self,
+        success: bool,
+        data: dict,
+        error: str = "",
+        request_id: int | None = None,
+    ):
+        if (
+            self._pending_queue_refresh_id is None
+            or request_id != self._pending_queue_refresh_id
+        ):
+            return
+        self._pending_queue_refresh_id = None
+        if not success:
+            self._show_playback_error(error)
+            return
+        self._refresh_queue_urls(data)
+        track = self._queue.current()
+        if track and track.get('url'):
+            self._play_current()
+        else:
+            self._show_playback_error()
 
     def _on_artist_data(
         self,
@@ -284,6 +301,7 @@ class Controller(QObject):
         if not track.get('url'):
             self.window.show_status("This track is not available for streaming")
             return
+        self._reset_queue_refresh()
         self._queue.load(self._view_tracks, index)
         self._queue_album_key = self._view_album_key
         self._play_current()
@@ -313,6 +331,7 @@ class Controller(QObject):
             self._set_mpris_playing(True)
             return
         if self._queue.tracks:
+            self._reset_queue_refresh()
             self._queue.load(self._queue.tracks, 0)
             self._play_current()
         elif self._view_tracks:
@@ -407,6 +426,7 @@ class Controller(QObject):
             self._mpris_seeked()
         elif self._queue.has_previous():
             self._queue.previous()
+            self._reset_queue_refresh()
             self._play_current()
         else:
             self.player.set_position(0)
@@ -414,6 +434,7 @@ class Controller(QObject):
     def _on_next_clicked(self):
         nxt = self._queue.next()
         if nxt is not None:
+            self._reset_queue_refresh()
             self._play_current()
 
     def _on_volume_changed(self, value: int):
@@ -432,6 +453,7 @@ class Controller(QObject):
         self.window.set_play_state(self._playing)
 
     def _on_track_ended(self):
+        self._reset_queue_refresh()
         nxt = self._queue.next()
         if nxt is not None:
             self._play_current()
@@ -443,21 +465,37 @@ class Controller(QObject):
             if self.mpris is not None:
                 self.mpris.set_playback("Stopped")
 
+    def _reset_queue_refresh(self):
+        self._pending_queue_refresh_id = None
+        self._retried_track_key = None
+
+    def _show_playback_error(self, message: str = "Playback error"):
+        self.window.show_status(message or "Playback error", timeout_ms=0)
+
     def _on_playback_error(self):
         self._playing = False
         self.window.set_play_state(False)
         self._set_mpris_playing(False)
-        if self._queue_album_key and self._queue.index >= 0:
-            self._refreshing_queue = True
-            band_id, tralbum_id, tralbum_type = self._queue_album_key
-            self.engine.get_album_data(
-                band_id,
-                tralbum_id,
-                tralbum_type,
-                navigation_id=self._navigation_id,
-            )
+        if self._queue_album_key is None or self._queue.index < 0:
+            self._show_playback_error()
             return
-        self.window.show_status("Playback error")
+        if self._pending_queue_refresh_id is not None:
+            return
+        retry_key = (self._queue_album_key, self._queue.index)
+        if self._retried_track_key == retry_key:
+            self._show_playback_error()
+            return
+        self._retried_track_key = retry_key
+        self._queue_refresh_id += 1
+        request_id = self._queue_refresh_id
+        self._pending_queue_refresh_id = request_id
+        band_id, tralbum_id, tralbum_type = self._queue_album_key
+        self.engine.refresh_album_data(
+            band_id,
+            tralbum_id,
+            tralbum_type,
+            request_id=request_id,
+        )
 
     def _refresh_queue_urls(self, data: dict):
         """Re-resolve stream URLs from a fresh album fetch (stale tokens)."""

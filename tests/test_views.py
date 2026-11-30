@@ -214,6 +214,7 @@ def test_play_pause_click_drives_player(qtbot):
     class FakeEngine(QObject):
         search_results_ready = Signal(bool, list, str, int)
         album_data_ready = Signal(bool, dict, str, int)
+        album_refresh_ready = Signal(bool, dict, str, int)
         artist_data_ready = Signal(bool, dict, str, int)
 
         def search(self, q, navigation_id=None):
@@ -223,6 +224,9 @@ def test_play_pause_click_drives_player(qtbot):
             pass
 
         def get_album_data(self, *a, **kwargs):
+            pass
+
+        def refresh_album_data(self, *a, **kwargs):
             pass
 
         def cleanup(self):
