@@ -26,6 +26,7 @@ class Controller(QObject):
         self._queue_album_key: tuple | None = None
         self._playing = False
         self._refreshing_queue = False
+        self._navigation_id = 0
         self._nav_stack: list[str] = ['search']
 
         self._search_results = {'album': [], 'track': [], 'artist': []}
@@ -66,14 +67,30 @@ class Controller(QObject):
         self.engine.cleanup()
         self.player.cleanup()
 
+    def _begin_navigation(self) -> int:
+        self._navigation_id += 1
+        return self._navigation_id
+
+    def _is_current_navigation(self, navigation_id: int | None) -> bool:
+        return navigation_id is None or navigation_id == self._navigation_id
+
     def _on_search_requested(self, query: str):
+        navigation_id = self._begin_navigation()
         self._nav_stack = ['search']
         self._last_query = query
         self.window.clear_results()
         self.window.show_search_loading()
-        self.engine.search(query)
+        self.engine.search(query, navigation_id=navigation_id)
 
-    def _on_search_results(self, success: bool, results: list, error: str = ""):
+    def _on_search_results(
+        self,
+        success: bool,
+        results: list,
+        error: str = "",
+        navigation_id: int | None = None,
+    ):
+        if not self._is_current_navigation(navigation_id):
+            return
         self.window.search_finished()
 
         if not success:
@@ -125,18 +142,33 @@ class Controller(QObject):
             self._on_artist_clicked(band_id)
 
     def _on_album_clicked(self, band_id, tralbum_id, tralbum_type='a'):
+        navigation_id = self._begin_navigation()
         self._current_band_id = band_id
         self._current_tralbum_id = tralbum_id
         self._current_tralbum_type = tralbum_type
         self.window.show_tracklist_placeholder("Loading tracklist...")
-        self.engine.get_album_data(band_id, tralbum_id, tralbum_type)
+        self.engine.get_album_data(
+            band_id,
+            tralbum_id,
+            tralbum_type,
+            navigation_id=navigation_id,
+        )
 
     def _on_artist_clicked(self, band_id):
+        navigation_id = self._begin_navigation()
         self._current_band_id = band_id
         self.window.show_discography_placeholder("Loading discography...")
-        self.engine.get_artist_data(band_id)
+        self.engine.get_artist_data(band_id, navigation_id=navigation_id)
 
-    def _on_album_data(self, success: bool, data: dict, error: str = ""):
+    def _on_album_data(
+        self,
+        success: bool,
+        data: dict,
+        error: str = "",
+        navigation_id: int | None = None,
+    ):
+        if not self._is_current_navigation(navigation_id):
+            return
         if success:
             if self._refreshing_queue:
                 self._refreshing_queue = False
@@ -151,7 +183,15 @@ class Controller(QObject):
         else:
             self.window.show_status(error or "Failed to load album")
 
-    def _on_artist_data(self, success: bool, data: dict, error: str = ""):
+    def _on_artist_data(
+        self,
+        success: bool,
+        data: dict,
+        error: str = "",
+        navigation_id: int | None = None,
+    ):
+        if not self._is_current_navigation(navigation_id):
+            return
         if success:
             self._display_artist_discography(data)
         else:
@@ -227,6 +267,7 @@ class Controller(QObject):
         self.window.show_artist_discography()
 
     def _on_back(self):
+        self._begin_navigation()
         if len(self._nav_stack) > 1:
             self._nav_stack.pop()
         target = self._nav_stack[-1] if self._nav_stack else 'search'
@@ -409,7 +450,12 @@ class Controller(QObject):
         if self._queue_album_key and self._queue.index >= 0:
             self._refreshing_queue = True
             band_id, tralbum_id, tralbum_type = self._queue_album_key
-            self.engine.get_album_data(band_id, tralbum_id, tralbum_type)
+            self.engine.get_album_data(
+                band_id,
+                tralbum_id,
+                tralbum_type,
+                navigation_id=self._navigation_id,
+            )
             return
         self.window.show_status("Playback error")
 
