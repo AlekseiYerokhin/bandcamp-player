@@ -303,7 +303,12 @@ class Controller(QObject):
             self.window.show_status("This track is not available for streaming")
             return
         self._reset_queue_refresh()
-        self._queue.load(self._view_tracks, index)
+        album = {
+            'title': self._current_album_title,
+            'artist': self._current_artist,
+            'art_url': self._current_art_url,
+        }
+        self._queue.load(self._view_tracks, index, album=album)
         self._queue_album_key = self._view_album_key
         self._play_current()
 
@@ -316,8 +321,10 @@ class Controller(QObject):
             return
         self.player.load_and_play(track['url'])
         self._playing = True
+        album = self._queue.album
+        artist = album.get('artist', self._current_artist)
         self.window.set_current_track(track['title'])
-        self.window.set_current_artist(self._current_artist)
+        self.window.set_current_artist(artist)
         if self._queue_album_key == self._view_album_key:
             self.window.highlight_track(self._queue.index)
         else:
@@ -333,7 +340,7 @@ class Controller(QObject):
             return
         if self._queue.tracks:
             self._reset_queue_refresh()
-            self._queue.load(self._queue.tracks, 0)
+            self._queue.load(self._queue.tracks, 0, album=self._queue.album)
             self._play_current()
         elif self._view_tracks:
             self._play_track(0)
@@ -341,18 +348,30 @@ class Controller(QObject):
     def _mpris_track_changed(self, track: dict):
         if self.mpris is None:
             return
+        album = self._queue.album
         self.mpris.set_track(
             track['title'],
-            artist=self._current_artist or "",
-            album=self._current_album_title or "",
+            artist=album.get('artist', self._current_artist) or "",
+            album=album.get('title', self._current_album_title) or "",
             duration_ms=track.get('duration', 0),
-            art_url=self._current_art_url or "",
+            art_url=album.get('art_url', self._current_art_url) or "",
         )
         self.mpris.set_playback("Playing")
 
+    def _find_playable(self, step: int) -> int | None:
+        index = self._queue.index + step
+        while 0 <= index < len(self._queue.tracks):
+            if self._queue.tracks[index].get('url'):
+                return index
+            index += step
+        return None
+
     def _update_mpris_navigation(self):
         if self.mpris is not None:
-            self.mpris.set_navigation(self._queue.has_next(), self._queue.has_previous())
+            self.mpris.set_navigation(
+                self._find_playable(1) is not None,
+                self._find_playable(-1) is not None,
+            )
 
     def _on_mpris_command(self, command: str, arg: int):
         handler = self._mpris_commands.get(command)
@@ -425,18 +444,23 @@ class Controller(QObject):
         if self.player.get_time() > 3000:
             self.player.set_position(0)
             self._mpris_seeked()
-        elif self._queue.has_previous():
-            self._queue.previous()
-            self._reset_queue_refresh()
-            self._play_current()
         else:
-            self.player.set_position(0)
+            index = self._find_playable(-1)
+            if index is not None:
+                self._queue.select(index)
+                self._reset_queue_refresh()
+                self._play_current()
+            else:
+                self.player.set_position(0)
 
     def _on_next_clicked(self):
-        nxt = self._queue.next()
-        if nxt is not None:
+        index = self._find_playable(1)
+        if index is not None:
+            self._queue.select(index)
             self._reset_queue_refresh()
             self._play_current()
+        elif self._queue.has_next():
+            self.window.show_status("No playable tracks after this one")
 
     def _on_volume_changed(self, value: int):
         self.player.set_volume(value)
@@ -455,8 +479,9 @@ class Controller(QObject):
 
     def _on_track_ended(self):
         self._reset_queue_refresh()
-        nxt = self._queue.next()
-        if nxt is not None:
+        index = self._find_playable(1)
+        if index is not None:
+            self._queue.select(index)
             self._play_current()
         else:
             self._queue.reset()

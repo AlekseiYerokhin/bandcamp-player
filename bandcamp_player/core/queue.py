@@ -17,6 +17,7 @@ class PlaybackQueue:
     def __init__(self):
         self._tracks: list[dict] = []
         self._index = -1
+        self._album: dict = {}
 
     @property
     def tracks(self) -> list[dict]:
@@ -26,14 +27,25 @@ class PlaybackQueue:
     def index(self) -> int:
         return self._index
 
-    def load(self, tracks: list[dict], index: int = 0):
+    @property
+    def album(self) -> dict:
+        return self._album
+
+    def load(self, tracks: list[dict], index: int = 0, album: dict | None = None):
         self._tracks = list(tracks)
         self._index = index if 0 <= index < len(self._tracks) else -1
+        if album is not None:
+            self._album = dict(album)
 
     def current(self) -> dict | None:
         if 0 <= self._index < len(self._tracks):
             return self._tracks[self._index]
         return None
+
+    def select(self, index: int) -> dict | None:
+        if 0 <= index < len(self._tracks):
+            self._index = index
+        return self.current()
 
     def has_next(self) -> bool:
         return self._index < len(self._tracks) - 1

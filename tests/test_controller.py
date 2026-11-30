@@ -234,9 +234,12 @@ def test_back_from_album_goes_to_artist(harness):
 
 
 def test_browsing_album_does_not_disturb_playback(harness):
-    ctrl, _engine, player, _win = harness
+    ctrl, _engine, player, win = harness
     ctrl._on_album_data(True, {
-        "title": "A", "tracks": [
+        "title": "A",
+        "artist": "Artist A",
+        "art_id": 1,
+        "tracks": [
             {"title": "1", "duration": 1000, "url": "u1"},
             {"title": "2", "duration": 1000, "url": "u2"},
         ],
@@ -244,7 +247,10 @@ def test_browsing_album_does_not_disturb_playback(harness):
     ctrl._play_track(0)
     assert player.url == "u1"
     ctrl._on_album_data(True, {
-        "title": "B", "tracks": [
+        "title": "B",
+        "artist": "Artist B",
+        "art_id": 2,
+        "tracks": [
             {"title": "x", "duration": 1000, "url": "x1"},
         ],
     }, "")
@@ -253,6 +259,96 @@ def test_browsing_album_does_not_disturb_playback(harness):
     ctrl._on_track_ended()
     assert ctrl._queue.index == 1
     assert player.url == "u2"
+    assert ctrl._queue.album["title"] == "A"
+    assert ctrl._queue.album["artist"] == "Artist A"
+    assert win.current_artist_label.text() == "Artist A"
+
+
+def test_next_skips_unavailable_tracks(harness):
+    ctrl, _engine, player, _win = harness
+    ctrl._on_album_data(True, {
+        "title": "A", "tracks": [
+            {"title": "1", "duration": 1000, "url": "u1"},
+            {"title": "2", "duration": 1000, "url": ""},
+            {"title": "3", "duration": 1000, "url": "u3"},
+        ],
+    }, "")
+    ctrl._play_track(0)
+
+    ctrl._on_next_clicked()
+
+    assert ctrl._queue.index == 2
+    assert player.url == "u3"
+
+
+def test_next_keeps_current_when_no_track_is_playable(harness):
+    ctrl, _engine, player, win = harness
+    ctrl._on_album_data(True, {
+        "title": "A", "tracks": [
+            {"title": "1", "duration": 1000, "url": "u1"},
+            {"title": "2", "duration": 1000, "url": ""},
+        ],
+    }, "")
+    ctrl._play_track(0)
+
+    ctrl._on_next_clicked()
+
+    assert ctrl._queue.index == 0
+    assert player.url == "u1"
+    assert "No playable" in win.statusBar().currentMessage()
+
+
+def test_previous_skips_unavailable_tracks(harness):
+    ctrl, _engine, player, _win = harness
+    ctrl._on_album_data(True, {
+        "title": "A", "tracks": [
+            {"title": "1", "duration": 1000, "url": "u1"},
+            {"title": "2", "duration": 1000, "url": ""},
+            {"title": "3", "duration": 1000, "url": "u3"},
+        ],
+    }, "")
+    ctrl._play_track(2)
+
+    ctrl._on_prev_clicked()
+
+    assert ctrl._queue.index == 0
+    assert player.url == "u1"
+
+
+def test_track_ended_skips_unavailable_tracks(harness):
+    ctrl, _engine, player, _win = harness
+    ctrl._on_album_data(True, {
+        "title": "A", "tracks": [
+            {"title": "1", "duration": 1000, "url": "u1"},
+            {"title": "2", "duration": 1000, "url": ""},
+            {"title": "3", "duration": 1000, "url": "u3"},
+        ],
+    }, "")
+    ctrl._play_track(0)
+
+    ctrl._on_track_ended()
+
+    assert ctrl._queue.index == 2
+    assert player.url == "u3"
+
+
+def test_track_ended_sets_terminal_state(harness):
+    from bandcamp_player.ui.icons import SVG_PLAY
+
+    ctrl, _engine, _player, win = harness
+    ctrl._on_album_data(True, {
+        "title": "A", "tracks": [
+            {"title": "1", "duration": 1000, "url": "u1"},
+            {"title": "2", "duration": 1000, "url": ""},
+        ],
+    }, "")
+    ctrl._play_track(0)
+
+    ctrl._on_track_ended()
+
+    assert ctrl._queue.index == -1
+    assert ctrl._playing is False
+    assert win.play_pause_button._svg == SVG_PLAY
 
 
 def test_track_ended_advances(harness):
@@ -449,6 +545,25 @@ def test_artist_name_sent_to_mpris(mpris_harness):
     _load_two_track_album(ctrl)
     ctrl._play_track(0)
     assert mpris.track_args[1] == "Chamber"
+
+
+def test_mpris_keeps_playing_album_metadata_after_browsing(mpris_harness):
+    ctrl, _engine, _player, _win, mpris = mpris_harness
+    _load_two_track_album(ctrl)
+    ctrl._play_track(0)
+    ctrl._on_album_data(True, {
+        "title": "Other Album",
+        "artist": "Other Artist",
+        "art_id": 2,
+        "tracks": [{"title": "Other", "duration": 1000, "url": "other"}],
+    }, "")
+
+    ctrl._on_track_ended()
+
+    assert mpris.track_args[0] == "Retribution"
+    assert mpris.track_args[1] == "Chamber"
+    assert mpris.track_args[2] == "A Love To Kill For"
+    assert mpris.track_args[4].endswith("a1_16.jpg")
 
 
 def test_pause_command_does_not_resume(mpris_harness):
