@@ -236,6 +236,7 @@ class Controller(QObject):
             url = track.get('url', '')
 
             self._view_tracks.append({
+                'track_id': track.get('track_id'),
                 'title': title,
                 'url': url,
                 'duration': duration_ms,
@@ -498,11 +499,17 @@ class Controller(QObject):
         )
 
     def _refresh_queue_urls(self, data: dict):
-        """Re-resolve stream URLs from a fresh album fetch (stale tokens)."""
-        fresh_urls = [t.get('url', '') for t in data.get('tracks', [])]
-        for i, track in enumerate(self._queue.tracks):
-            if i < len(fresh_urls) and fresh_urls[i]:
-                track['url'] = fresh_urls[i]
+        """Replace stream URLs with matching fresh URLs.
+
+        Tracks without a fresh stream become unstreamable.
+        """
+        fresh_urls = {
+            track.get('track_id'): track.get('url', '')
+            for track in data.get('tracks', [])
+            if track.get('track_id') is not None
+        }
+        for track in self._queue.tracks:
+            track['url'] = fresh_urls.get(track.get('track_id'), '')
         if self._queue_album_key == self._view_album_key:
             self._view_tracks = self._queue.tracks
 

@@ -30,6 +30,7 @@ def test_contract_tralbum_details_normalizes_real_response():
     assert len(normalized["tracks"]) == len(raw["tracks"])
 
     for track, raw_track in zip(normalized["tracks"], raw["tracks"], strict=True):
+        assert track["track_id"] == raw_track["track_id"]
         assert track["title"] == raw_track["title"]
         assert track["track_num"] == raw_track["track_num"]
         # seconds -> milliseconds
