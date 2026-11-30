@@ -86,9 +86,9 @@ sha256sum -c Bandcamp-Player-x86_64.AppImage.sha256
 
 ## Engineering highlights
 
-- **Dropped QtWebEngine for the mobile API.** The first version rendered Bandcamp pages in a headless Chromium and scraped the DOM. It worked, but the AppImage weighed **183 MB** and started slowly. Rewriting the data layer against Bandcamp's mobile JSON API cut the bundle to **65 MB** and made fetches several times faster.
+- **Dropped QtWebEngine for the mobile API.** The first version rendered Bandcamp pages in a headless Chromium and scraped the DOM. It worked, but the AppImage weighed **183 MB** and started slowly. Rewriting the data layer against Bandcamp's mobile JSON API cut the initial bundle to **65 MB** and made fetches several times faster. The current portable VLC closure brings the AppImage to about **125 MB**.
 - **Chrome TLS impersonation instead of `urllib`.** Bandcamp's Fastly CDN gates the JSON API by TLS fingerprint (JA3/JA4): plain `urllib`, `requests`, and system `curl` all get a JS challenge page, while a Chrome TLS ClientHello is served normally. `curl_cffi` reproduces Chrome's TLS fingerprint, so the app reads the API directly with no browser engine embedded.
-- **VLC inside an AppImage.** Bundling `libvlc`, `libvlccore`, and a hand-picked set of plugins (demuxers, decoders, the `es` elementary-stream demux, the `mpegaudio` packetizer, the `gnutls` TLS plugin) so HTTPS streaming works out of the box — no system VLC required.
+- **VLC inside an AppImage.** Bundling `libvlc`, `libvlccore`, their complete dependency closure, and a hand-picked set of plugins (demuxers, decoders, the `es` elementary-stream demux, the `mpegaudio` packetizer, the `gnutls` TLS plugin) so HTTPS streaming works out of the box — no system VLC required. The build fails when a required plugin or library is absent.
 - **PyInstaller hygiene.** Excluded bundled `libvlc`/FFmpeg/fontconfig copies that shadowed the AppImage's own libraries, and passed `--no-plugins-cache` / `--ignore-config` to libVLC for deterministic, quiet startup.
 - **Event-driven playback.** Track-end and stream errors come from libVLC events, not a polling timer — pausing near the end of a track no longer skips forward, and a broken stream stops cleanly instead of silently leaving the UI stuck on "playing".
 - **MPRIS on the session bus.** The player registers an `org.mpris.MediaPlayer2` service via `dbus-next` in a background asyncio thread, so system media keys and desktop applets control playback and show now-playing metadata.
@@ -128,7 +128,7 @@ pip install pyinstaller
 # -> build/Bandcamp-Player-x86_64.AppImage
 ```
 
-The script runs PyInstaller, assembles an AppDir (bundling VLC libraries and plugins), and packages it with `appimagetool`. CI builds and attaches the AppImage to tagged releases.
+The script runs PyInstaller, assembles an AppDir, bundles the VLC dependency closure, validates every VLC library dependency, and packages the result with `appimagetool`. CI also decodes a bundled MP3 fixture with the dummy audio output. CI builds and attaches the AppImage to tagged releases.
 
 ## Project structure
 

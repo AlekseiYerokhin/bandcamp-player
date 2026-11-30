@@ -49,6 +49,10 @@ jobs:
           chmod +x packaging/build-appimage.sh
           packaging/build-appimage.sh
 
+      - name: Smoke test (bundled VLC MP3 decode)
+        run: |
+          packaging/smoke-audio.sh
+
       - name: Smoke test (launch offscreen)
         run: |
           QT_QPA_PLATFORM=offscreen timeout 20 ./build/Bandcamp-Player-x86_64.AppImage || [ $? -eq 124 ]
