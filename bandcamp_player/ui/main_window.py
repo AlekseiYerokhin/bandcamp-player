@@ -199,10 +199,14 @@ class MainWindow(QMainWindow):
         self.search_input = QLineEdit()
         self.search_input.setPlaceholderText("Search for artists, albums, or tracks...")
         self.search_input.setObjectName("searchInput")
+        self.search_input.setAccessibleName("Search")
+        self.search_input.setToolTip("Search Bandcamp")
         self.search_input.returnPressed.connect(self._on_search_triggered)
 
         self.search_button = QPushButton("Search")
         self.search_button.setObjectName("searchButton")
+        self.search_button.setAccessibleName("Search")
+        self.search_button.setToolTip("Search Bandcamp")
         self.search_button.clicked.connect(self._on_search_triggered)
 
         search_layout.addWidget(self.search_input)
@@ -242,6 +246,7 @@ class MainWindow(QMainWindow):
         self.track_view.back_button.clicked.connect(self.back_requested.emit)
 
     def show_artist_discography(self):
+        self.search_frame.show()
         self.stacked_widget.setCurrentWidget(self.artist_discography_widget)
 
     def set_artist_name(self, name):
@@ -251,23 +256,48 @@ class MainWindow(QMainWindow):
         self.artist_view.set_artist_bio(bio)
 
     def set_artist_image(self, image_url):
+        self._abort_pending_images("artist_header")
+        self.artist_view.artist_image_label.clear()
         if image_url:
-            self._image_loader.load(image_url, self.artist_view.artist_image_label, 200)
+            self._image_loader.load(
+                image_url,
+                self.artist_view.artist_image_label,
+                200,
+                group="artist_header",
+            )
 
     def add_discography_album(self, title, image_url=None, album_type='album'):
         return self.artist_view.add_album(title, image_url, album_type)
 
     def clear_discography(self):
-        self._abort_pending_images()
+        self._abort_pending_images("discography")
         self.artist_view.clear()
 
     def show_discography_placeholder(self, text):
-        self._abort_pending_images()
+        self._abort_pending_images("discography")
+        self._abort_pending_images("artist_header")
+        self.artist_view.artist_image_label.clear()
         self.artist_view.show_placeholder(text)
+        self.show_artist_discography()
+
+    def show_discography_error(self, text, retry):
+        self._abort_pending_images("discography")
+        self._abort_pending_images("artist_header")
+        self.artist_view.artist_image_label.clear()
+        self.artist_view.show_error(text, retry)
+        self.show_artist_discography()
 
     def show_tracklist_placeholder(self, text):
-        self._abort_pending_images()
+        self._abort_pending_images("album_header")
+        self.track_view.album_cover_label.clear()
         self.track_view.show_placeholder(text)
+        self.show_tracklist()
+
+    def show_tracklist_error(self, text, retry):
+        self._abort_pending_images("album_header")
+        self.track_view.album_cover_label.clear()
+        self.track_view.show_error(text, retry)
+        self.show_tracklist()
 
     def _setup_player_bar(self, parent_layout):
         player_bar = QFrame()
@@ -280,14 +310,20 @@ class MainWindow(QMainWindow):
         self.prev_button = IconButton(SVG_PREV, icon_size=18, normal_color="#b3b3b3", hover_color="#ffffff")
         self.prev_button.setObjectName("controlButton")
         self.prev_button.setFixedSize(40, 40)
+        self.prev_button.setAccessibleName("Previous track")
+        self.prev_button.setToolTip("Previous track")
 
         self.play_pause_button = IconButton(SVG_PLAY, icon_size=20, normal_color="#ffffff", hover_color="#ffffff")
         self.play_pause_button.setObjectName("playPauseButton")
         self.play_pause_button.setFixedSize(50, 50)
+        self.play_pause_button.setAccessibleName("Play")
+        self.play_pause_button.setToolTip("Play")
 
         self.next_button = IconButton(SVG_NEXT, icon_size=18, normal_color="#b3b3b3", hover_color="#ffffff")
         self.next_button.setObjectName("controlButton")
         self.next_button.setFixedSize(40, 40)
+        self.next_button.setAccessibleName("Next track")
+        self.next_button.setToolTip("Next track")
 
         self.track_info_layout = QVBoxLayout()
         self.track_info_layout.setSpacing(2)
@@ -299,6 +335,8 @@ class MainWindow(QMainWindow):
         self.progress_slider.setObjectName("progressSlider")
         self.progress_slider.setMinimum(0)
         self.progress_slider.setMaximum(0)
+        self.progress_slider.setAccessibleName("Playback position")
+        self.progress_slider.setToolTip("Playback position")
         self.time_label = QLabel("0:00 / 0:00")
         self.time_label.setObjectName("timeLabel")
         slider_row = QHBoxLayout()
@@ -314,12 +352,16 @@ class MainWindow(QMainWindow):
         self.volume_button = IconButton(SVG_VOL_HIGH, icon_size=22, normal_color="#b3b3b3", hover_color="#b3b3b3")
         self.volume_button.setObjectName("controlButton")
         self.volume_button.setFixedSize(28, 28)
+        self.volume_button.setAccessibleName("Mute")
+        self.volume_button.setToolTip("Mute")
         self.volume_slider = QSlider(Qt.Orientation.Horizontal)
         self.volume_slider.setObjectName("volumeSlider")
         self.volume_slider.setMinimum(0)
         self.volume_slider.setMaximum(100)
         self.volume_slider.setValue(70)
         self.volume_slider.setFixedWidth(100)
+        self.volume_slider.setAccessibleName("Volume")
+        self.volume_slider.setToolTip("Volume")
         self.volume_slider.valueChanged.connect(self._update_volume_icon)
         self.volume_slider.valueChanged.connect(self.volume_changed.emit)
         self.volume_slider.valueChanged.connect(self._remember_volume)
@@ -360,10 +402,17 @@ class MainWindow(QMainWindow):
 
     def show_search_loading(self):
         self.search_view.show_placeholder("Searching...")
+        self.show_search_results()
 
     def show_search_placeholder(self, text):
-        self._abort_pending_images()
+        self._abort_pending_images("search")
         self.search_view.show_placeholder(text)
+        self.show_search_results()
+
+    def show_search_error(self, text, retry):
+        self._abort_pending_images("search")
+        self.search_view.show_error(text, retry)
+        self.show_search_results()
 
     def show_status(self, message: str, timeout_ms: int = 5000):
         self.statusBar().showMessage(message, timeout_ms)
@@ -373,10 +422,11 @@ class MainWindow(QMainWindow):
         self.stacked_widget.setCurrentWidget(self.search_results_widget)
 
     def clear_results(self):
-        self._abort_pending_images()
+        self._abort_pending_images("search")
         self.search_view.clear()
 
     def show_tracklist(self):
+        self.search_frame.show()
         self.stacked_widget.setCurrentWidget(self.tracklist_widget)
 
     def add_search_section(self, result_type: str):
@@ -388,18 +438,28 @@ class MainWindow(QMainWindow):
     def _load_image(self, url, label, size=176):
         self._image_loader.load(url, label, size)
 
-    def _abort_pending_images(self):
-        self._image_loader.abort_all()
+    def _abort_pending_images(self, group=None):
+        if group is None:
+            self._image_loader.abort_all()
+        else:
+            self._image_loader.abort_group(group)
 
     def set_album_cover(self, image_url):
+        self._abort_pending_images("album_header")
+        self.track_view.album_cover_label.clear()
         if image_url:
-            self._image_loader.load(image_url, self.track_view.album_cover_label, 200)
+            self._image_loader.load(
+                image_url,
+                self.track_view.album_cover_label,
+                200,
+                group="album_header",
+            )
 
     def add_track_to_tracklist(self, track_number, title, duration, streamable=True):
         return self.track_view.add_track(track_number, title, duration, streamable=streamable)
 
     def clear_tracklist(self):
-        self._abort_pending_images()
+        self._abort_pending_images("album_header")
         self.track_view.clear()
 
     def highlight_track(self, index: int):
@@ -425,6 +485,9 @@ class MainWindow(QMainWindow):
 
     def set_play_state(self, playing: bool):
         self.play_pause_button.set_icon_svg(SVG_PAUSE if playing else SVG_PLAY, "#ffffff")
+        name = "Pause" if playing else "Play"
+        self.play_pause_button.setAccessibleName(name)
+        self.play_pause_button.setToolTip(name)
 
     def set_progress(self, position: int, duration: int):
         if duration > 0:
@@ -442,10 +505,13 @@ class MainWindow(QMainWindow):
             self._muted = True
             self._pre_mute_volume = self.volume_slider.value() or self._pre_mute_volume
             self.volume_slider.setValue(0)
+        self._update_volume_icon(self.volume_slider.value())
 
     def _remember_volume(self, value):
-        if not self._muted and value > 0:
+        if value > 0:
+            self._muted = False
             self._pre_mute_volume = value
+            self._update_volume_icon(value)
 
     def _update_volume_icon(self, value):
         if value == 0:
@@ -457,3 +523,6 @@ class MainWindow(QMainWindow):
         else:
             svg = SVG_VOL_HIGH
         self.volume_button.set_icon_svg(svg, "#b3b3b3")
+        name = "Unmute" if self._muted else "Mute"
+        self.volume_button.setAccessibleName(name)
+        self.volume_button.setToolTip(name)

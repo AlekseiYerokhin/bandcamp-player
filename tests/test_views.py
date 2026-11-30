@@ -55,6 +55,73 @@ def test_card_grid_reflow_keeps_cards(grid):
     assert len(set(positions)) == 6
 
 
+def test_abort_image_group_keeps_unrelated_requests(qtbot, monkeypatch):
+    from PySide6.QtCore import QObject
+    from PySide6.QtGui import QPixmapCache
+    from PySide6.QtWidgets import QLabel
+
+    from bandcamp_player.ui.image_loader import ImageLoader
+
+    class FakeReply(QObject):
+        def __init__(self):
+            super().__init__()
+            self.aborted = False
+
+        def abort(self):
+            self.aborted = True
+
+    QPixmapCache.clear()
+    loader = ImageLoader()
+    replies = [FakeReply(), FakeReply()]
+    labels = [QLabel(), QLabel()]
+    qtbot.addWidget(labels[0])
+    qtbot.addWidget(labels[1])
+    pending_replies = iter(replies)
+    monkeypatch.setattr(loader._manager, "get", lambda request: next(pending_replies))
+
+    loader.load("https://example.invalid/search.jpg", labels[0], group="search")
+    loader.load("https://example.invalid/album.jpg", labels[1], group="album_header")
+
+    loader.abort_group("album_header")
+
+    assert replies[0].aborted is False
+    assert replies[1].aborted is True
+    assert len(loader._pending) == 1
+
+
+def test_artwork_headers_clear_before_empty_and_new_loads(qtbot):
+    from PySide6.QtGui import QPixmap
+
+    from bandcamp_player.ui.main_window import MainWindow
+
+    window = MainWindow()
+    qtbot.addWidget(window)
+    loaded = []
+    window._image_loader.load = lambda url, label, size, group=None: loaded.append(
+        (url, label, size, group)
+    )
+    old_pixmap = QPixmap(10, 10)
+    window.album_cover_label.setPixmap(old_pixmap)
+    window.artist_image_label.setPixmap(old_pixmap)
+
+    window.set_album_cover("")
+    window.set_artist_image("")
+
+    assert window.album_cover_label.pixmap().isNull()
+    assert window.artist_image_label.pixmap().isNull()
+    assert loaded == []
+
+    window.set_album_cover("https://example.invalid/album.jpg")
+    window.set_artist_image("https://example.invalid/artist.jpg")
+
+    assert window.album_cover_label.pixmap().isNull()
+    assert window.artist_image_label.pixmap().isNull()
+    assert loaded[0][0].endswith("album.jpg")
+    assert loaded[0][3] == "album_header"
+    assert loaded[1][0].endswith("artist.jpg")
+    assert loaded[1][3] == "artist_header"
+
+
 def test_views_build_and_clear(qtbot):
     from PySide6.QtWidgets import QWidget
 
@@ -161,6 +228,53 @@ def test_album_card_activates_via_keyboard(qtbot):
     assert got == [(3, 4, "album")]
 
 
+def test_playback_controls_have_accessible_names(qtbot):
+    from bandcamp_player.ui.main_window import MainWindow
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    controls = [
+        win.search_input,
+        win.search_button,
+        win.prev_button,
+        win.play_pause_button,
+        win.next_button,
+        win.progress_slider,
+        win.volume_button,
+        win.volume_slider,
+    ]
+
+    assert all(widget.accessibleName() for widget in controls)
+    assert all(widget.toolTip() for widget in controls)
+    assert win.play_pause_button.accessibleName() == "Play"
+
+    win.set_play_state(True)
+    assert win.play_pause_button.accessibleName() == "Pause"
+    win.set_play_state(False)
+    assert win.play_pause_button.accessibleName() == "Play"
+
+    win.volume_slider.setValue(70)
+    win._toggle_mute()
+    assert win.volume_button.accessibleName() == "Unmute"
+    win._toggle_mute()
+    assert win.volume_button.accessibleName() == "Mute"
+
+
+def test_track_row_accessible_name_tracks_state(qtbot):
+    from bandcamp_player.ui.cards import TrackRow
+
+    row = TrackRow(0, "Chamber", "1:10")
+    qtbot.addWidget(row)
+    assert "Track 1" in row.accessibleName()
+    assert "Chamber" in row.accessibleName()
+
+    row.set_active(True)
+    assert "playing" in row.accessibleName()
+
+    row.set_streamable(False)
+    assert "unavailable" in row.accessibleName()
+
+
 def test_volume_button_mutes_and_restores(qtbot):
     from bandcamp_player.ui.main_window import MainWindow
 
@@ -185,6 +299,26 @@ def test_volume_button_unmutes_from_zero(qtbot):
     assert win._muted is True
     win._toggle_mute()
     assert win.volume_slider.value() == 70
+
+
+def test_manual_volume_change_clears_mute(qtbot):
+    from bandcamp_player.ui.main_window import MainWindow
+
+    win = MainWindow()
+    qtbot.addWidget(win)
+    win.volume_slider.setValue(70)
+    win._toggle_mute()
+    assert win._muted is True
+
+    win.volume_slider.setValue(40)
+
+    assert win._muted is False
+    assert win._pre_mute_volume == 40
+    assert win.volume_button.accessibleName() == "Mute"
+    win._toggle_mute()
+    assert win.volume_slider.value() == 0
+    win._toggle_mute()
+    assert win.volume_slider.value() == 40
 
 
 def test_track_row_keeps_grey_after_highlight(qtbot):

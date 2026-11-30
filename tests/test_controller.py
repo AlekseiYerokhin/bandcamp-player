@@ -123,10 +123,28 @@ def harness(window, qtbot):
 
 
 def test_search_routes_to_engine(harness):
-    ctrl, engine, _player, _win = harness
+    ctrl, engine, _player, win = harness
     ctrl._on_search_requested("Chamber")
     assert engine.searches == ["Chamber"]
     assert ctrl._nav_stack == ["search"]
+    assert win.stacked_widget.currentWidget() is win.search_results_widget
+    assert "Searching" in win.results_layout.itemAt(0).widget().text()
+
+
+def test_artist_click_shows_loading_view(harness):
+    ctrl, engine, _player, win = harness
+    ctrl._on_artist_clicked(5)
+    assert engine.artist_calls == [5]
+    assert win.stacked_widget.currentWidget() is win.artist_discography_widget
+    assert "Loading discography" in win.discography_layout.itemAt(0).widget().text()
+
+
+def test_album_click_shows_loading_view(harness):
+    ctrl, engine, _player, win = harness
+    ctrl._on_album_clicked(1, 2, "a")
+    assert engine.album_calls == [(1, 2, "a")]
+    assert win.stacked_widget.currentWidget() is win.tracklist_widget
+    assert "Loading tracklist" in win.tracklist_layout.itemAt(0).widget().text()
 
 
 def test_artist_click_fetches_discography(harness):
@@ -370,12 +388,48 @@ def test_track_ended_advances(harness):
     assert ctrl._queue.index == 1
 
 
-def test_search_error_shown_in_status(harness):
-    ctrl, _engine, _player, win = harness
+def test_search_error_view_offers_retry(harness):
+    from PySide6.QtWidgets import QLabel, QPushButton
+
+    ctrl, engine, _player, win = harness
     ctrl._on_search_requested("chamber")
     ctrl._on_search_results(False, [], "HTTP 503 Service Unavailable")
-    label = win.search_view.content_layout.itemAt(0).widget()
+    panel = win.search_view.content_layout.itemAt(0).widget()
+    label = panel.findChild(QLabel, "errorLabel")
     assert "HTTP 503" in label.text()
+    button = panel.findChild(QPushButton, "retryButton")
+    button.click()
+    assert engine.searches == ["chamber", "chamber"]
+    assert win.stacked_widget.currentWidget() is win.search_results_widget
+
+
+def test_album_error_view_offers_retry(harness):
+    from PySide6.QtWidgets import QLabel, QPushButton
+
+    ctrl, engine, _player, win = harness
+    ctrl._on_album_clicked(1, 2, "a")
+    ctrl._on_album_data(False, {}, "Album failed", engine.album_navigation_ids[-1])
+    panel = win.tracklist_layout.itemAt(0).widget()
+    label = panel.findChild(QLabel, "errorLabel")
+    assert "Album failed" in label.text()
+    panel.findChild(QPushButton, "retryButton").click()
+    assert engine.album_calls == [(1, 2, "a"), (1, 2, "a")]
+    assert win.stacked_widget.currentWidget() is win.tracklist_widget
+    assert "Loading tracklist" in win.tracklist_layout.itemAt(0).widget().text()
+
+
+def test_artist_error_view_offers_retry(harness):
+    from PySide6.QtWidgets import QLabel, QPushButton
+
+    ctrl, engine, _player, win = harness
+    ctrl._on_artist_clicked(7)
+    ctrl._on_artist_data(False, {}, "Artist failed", engine.artist_navigation_ids[-1])
+    panel = win.discography_layout.itemAt(0).widget()
+    label = panel.findChild(QLabel, "errorLabel")
+    assert "Artist failed" in label.text()
+    panel.findChild(QPushButton, "retryButton").click()
+    assert engine.artist_calls == [7, 7]
+    assert win.stacked_widget.currentWidget() is win.artist_discography_widget
 
 
 def test_empty_search_shows_no_results_placeholder(harness):
@@ -462,23 +516,35 @@ def test_track_search_result_fetches_tralbum(harness):
 
 class FakeMpris(QObject):
     command_requested = Signal(str, int)
+    set_position_requested = Signal(str, 'qint64')
     volume_requested = Signal(float)
 
     def __init__(self):
         super().__init__()
         self.track_args = None
+        self.track_id = ""
+        self.track_seq = 0
         self.playback_status = None
         self.position_ms = None
         self.seeked_ms = None
+        self.volume = 1.0
 
     def set_track(self, title, artist="", album="", duration_ms=0, art_url=""):
         self.track_args = (title, artist, album, duration_ms, art_url)
+        self.track_seq += 1
+        self.track_id = f"/org/mpris/MediaPlayer2/Track/{self.track_seq}"
+
+    def is_current_track(self, track_id):
+        return bool(self.track_id) and track_id == self.track_id
 
     def set_playback(self, status, metadata=None):
         self.playback_status = status
 
     def set_position_ms(self, ms):
         self.position_ms = ms
+
+    def set_volume(self, volume):
+        self.volume = volume
 
     def emit_seeked(self, ms):
         self.seeked_ms = ms
@@ -510,13 +576,25 @@ def _load_two_track_album(ctrl):
     }, "")
 
 
+def test_mpris_initial_volume_matches_ui(mpris_harness):
+    _ctrl, _engine, _player, win, mpris = mpris_harness
+    assert mpris.volume == win.get_volume() / 100
+
+
 def test_mpris_volume_uses_float_signal(mpris_harness):
-    _ctrl, _engine, player, win, mpris = mpris_harness
-    mpris.volume_requested.emit(0.35)
+    ctrl, _engine, player, win, mpris = mpris_harness
+    ctrl._on_mpris_volume(0.35)
     assert player.volume == 35
     assert win.get_volume() == 35
-    mpris.volume_requested.emit(1.0)
+    assert mpris.volume == 0.35
+    ctrl._on_mpris_volume(1.0)
     assert player.volume == 100
+
+
+def test_ui_volume_updates_mpris(mpris_harness):
+    _ctrl, _engine, _player, win, mpris = mpris_harness
+    win.volume_slider.setValue(42)
+    assert mpris.volume == 0.42
 
 
 def test_mpris_pause_after_last_track_restarts_album(mpris_harness):
@@ -583,9 +661,39 @@ def test_pause_command_does_not_resume(mpris_harness):
 def test_mpris_set_position_seeks_player(mpris_harness):
     ctrl, _engine, player, _win, mpris = mpris_harness
     _load_two_track_album(ctrl)
-    ctrl._on_mpris_command("set_position", 5000000)
+    ctrl._play_track(0)
+    mpris.set_position_requested.emit(mpris.track_id, 5000000)
     assert player._time == 5000
     assert mpris.seeked_ms == 5000
+
+
+def test_mpris_set_position_ignores_old_track(mpris_harness):
+    ctrl, _engine, player, _win, mpris = mpris_harness
+    _load_two_track_album(ctrl)
+    ctrl._play_track(0)
+    player._time = 1000
+    mpris.set_position_requested.emit("/org/mpris/MediaPlayer2/Track/999", 5000000)
+    assert player._time == 1000
+
+
+def test_mpris_position_is_clamped(mpris_harness):
+    ctrl, _engine, player, _win, mpris = mpris_harness
+    _load_two_track_album(ctrl)
+    ctrl._play_track(0)
+    player._length = 70000
+    mpris.set_position_requested.emit(mpris.track_id, 999000000)
+    assert player._time == 70000
+    mpris.set_position_requested.emit(mpris.track_id, -5000000)
+    assert player._time == 0
+
+
+def test_mpris_stop_publishes_stopped(mpris_harness):
+    ctrl, _engine, _player, _win, mpris = mpris_harness
+    _load_two_track_album(ctrl)
+    ctrl._play_track(0)
+    ctrl._on_mpris_command("stop", 0)
+    assert mpris.playback_status == "Stopped"
+    assert mpris.position_ms == 0
 
 
 def test_mpris_seek_emits_seeked(mpris_harness):

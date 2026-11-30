@@ -61,10 +61,14 @@ class Controller(QObject):
         self.window.seek_requested.connect(self._on_seek_requested)
         if self.mpris is not None:
             self.mpris.command_requested.connect(self._on_mpris_command)
+            self.mpris.set_position_requested.connect(self._on_mpris_set_position)
             self.mpris.volume_requested.connect(self._on_mpris_volume)
 
     def _setup_player(self):
-        self.player.set_volume(self.window.get_volume())
+        volume = self.window.get_volume()
+        self.player.set_volume(volume)
+        if self.mpris is not None:
+            self.mpris.set_volume(volume / 100)
 
     def _on_window_closing(self):
         self.engine.cleanup()
@@ -97,8 +101,10 @@ class Controller(QObject):
         self.window.search_finished()
 
         if not success:
-            self.window.show_search_results()
-            self.window.show_search_placeholder(error or "Search failed")
+            self.window.show_search_error(
+                error or "Search failed",
+                self._retry_search,
+            )
             return
 
         self._search_results = {'album': [], 'track': [], 'artist': []}
@@ -175,7 +181,10 @@ class Controller(QObject):
         if success:
             self._display_album(data)
         else:
-            self.window.show_status(error or "Failed to load album")
+            self.window.show_tracklist_error(
+                error or "Failed to load album",
+                self._retry_album,
+            )
 
     def _on_album_refresh(
         self,
@@ -212,7 +221,26 @@ class Controller(QObject):
         if success:
             self._display_artist_discography(data)
         else:
-            self.window.show_status(error or "Failed to load artist")
+            self.window.show_discography_error(
+                error or "Failed to load artist",
+                self._retry_artist,
+            )
+
+    def _retry_search(self):
+        self._on_search_requested(self._last_query)
+
+    def _retry_album(self):
+        if self._current_band_id is None or self._current_tralbum_id is None:
+            return
+        self._on_album_clicked(
+            self._current_band_id,
+            self._current_tralbum_id,
+            self._current_tralbum_type,
+        )
+
+    def _retry_artist(self):
+        if self._current_band_id is not None:
+            self._on_artist_clicked(self._current_band_id)
 
     def _display_album(self, data: dict):
         album_title = data.get('title', 'Unknown Album')
@@ -224,8 +252,6 @@ class Controller(QObject):
 
         art_id = data.get('art_id')
         self._current_art_url = BandcampAPI.image_url(art_id, "16") if art_id else ""
-        if art_id:
-            self.window.set_album_cover(self._current_art_url)
 
         track_list = data.get('tracks', [])
         self._view_tracks = []
@@ -248,6 +274,7 @@ class Controller(QObject):
 
         if not track_list:
             self.window.show_tracklist_placeholder("No tracks to play")
+        self.window.set_album_cover(self._current_art_url)
 
         self._view_album_key = (self._current_band_id, self._current_tralbum_id, self._current_tralbum_type)
         self.window.highlight_track(-1)
@@ -262,8 +289,6 @@ class Controller(QObject):
         self.window.clear_discography()
 
         image_url = data.get('image_url')
-        if image_url:
-            self.window.set_artist_image(image_url)
 
         band_id = self._current_band_id
         albums = data.get('albums', [])
@@ -279,6 +304,7 @@ class Controller(QObject):
 
         if not albums:
             self.window.show_discography_placeholder("No releases found")
+        self.window.set_artist_image(image_url)
 
         if self._nav_stack[-1:] != ['artist']:
             self._nav_stack.append('artist')
@@ -391,7 +417,6 @@ class Controller(QObject):
             "previous": lambda arg: self._on_prev_clicked(),
             "stop": self._mpris_stop,
             "seek": self._mpris_seek,
-            "set_position": self._mpris_set_position,
             "raise": self._mpris_raise,
             "quit": lambda arg: self.window.quit(),
         }
@@ -407,15 +432,25 @@ class Controller(QObject):
     def _mpris_stop(self, arg):
         self.player.stop()
         self._playing = False
-        self._set_mpris_playing(False)
+        if self.mpris is not None:
+            self.mpris.set_position_ms(0)
+            self.mpris.set_playback("Stopped")
 
     def _mpris_seek(self, arg):
         current = self.player.get_time()
-        self.player.set_position(max(0, current + arg // 1000))
-        self._mpris_seeked()
+        self._seek_to_ms(current + arg // 1000)
 
-    def _mpris_set_position(self, arg):
-        self.player.set_position(arg // 1000)
+    def _on_mpris_set_position(self, track_id: str, position: int):
+        if self.mpris is None or not self.mpris.is_current_track(track_id):
+            return
+        self._seek_to_ms(position // 1000)
+
+    def _seek_to_ms(self, position_ms: int):
+        position_ms = max(0, position_ms)
+        duration = self.player.get_length()
+        if duration > 0:
+            position_ms = min(position_ms, duration)
+        self.player.set_position(position_ms)
         self._mpris_seeked()
 
     def _mpris_raise(self, arg):
@@ -468,6 +503,8 @@ class Controller(QObject):
 
     def _on_volume_changed(self, value: int):
         self.player.set_volume(value)
+        if self.mpris is not None:
+            self.mpris.set_volume(value / 100)
 
     def _on_position_changed(self, position: int):
         duration = self.player.get_length()

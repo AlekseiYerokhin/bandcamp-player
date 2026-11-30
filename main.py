@@ -26,6 +26,9 @@ def main():
     QCoreApplication.setOrganizationName("bandcamp-player")
     QCoreApplication.setApplicationName("bandcamp-player")
     mpris = MprisService()
+    mpris.startup_failed.connect(
+        lambda message: logging.getLogger(__name__).warning("MPRIS unavailable: %s", message)
+    )
     mpris.start()
     window = MainWindow()
     controller = Controller(window, mpris=mpris)
@@ -50,6 +53,7 @@ def main():
 
     controller.engine.cleanup()
     controller.player.cleanup()
+    mpris.stop()
     sys.exit(result)
 
 
