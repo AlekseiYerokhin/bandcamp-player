@@ -1,7 +1,20 @@
 #!/bin/bash
 HERE="$(dirname "$(readlink -f "${0}")")"
 
-export LD_LIBRARY_PATH="${HERE}/usr/lib:${LD_LIBRARY_PATH}"
+LIBRARY_PATH="${HERE}/usr/lib"
+IFS=: read -r -a LIBRARY_ENTRIES <<< "${LD_LIBRARY_PATH:-}"
+for ENTRY in "${LIBRARY_ENTRIES[@]}"; do
+    # Keep only absolute, non-empty entries. Reject the current directory.
+    case "$ENTRY" in
+        /?*) ;;
+        *) continue ;;
+    esac
+    if [ "$ENTRY" = "${HERE}/usr/lib" ]; then
+        continue
+    fi
+    LIBRARY_PATH="${LIBRARY_PATH}:${ENTRY}"
+done
+export LD_LIBRARY_PATH="$LIBRARY_PATH"
 export VLC_PLUGIN_PATH="${HERE}/usr/lib/vlc/plugins"
 export PYTHON_VLC_LIB_PATH="${HERE}/usr/lib/libvlc.so.5"
 export BANDCAMP_NOTICES_PATH="${HERE}/usr/share/doc/bandcamp-player/THIRD_PARTY_NOTICES.md"

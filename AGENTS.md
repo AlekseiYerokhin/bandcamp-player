@@ -111,6 +111,9 @@ main.py -> Controller -> BandcampEngine -> BandcampAPI  (data, worker threads)
   The build fails if a notice file is absent or a native library is unmapped.
   Keep the project license, third-party notices, and source offer in the
   AppImage and release assets.
+- **AppRun removes empty and relative `LD_LIBRARY_PATH` entries.** An empty
+  loader entry means the current directory. Keep only absolute, non-empty
+  entries after the bundled library path.
 - **`bandcamp.spec` `_STRIP_BINARIES`** removes bundled `libvlc`/FFmpeg/
   fontconfig copies so they don't shadow the AppImage's own libraries. Don't
   remove it without testing playback in the built AppImage.

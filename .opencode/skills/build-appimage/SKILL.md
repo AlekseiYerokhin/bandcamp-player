@@ -64,6 +64,8 @@ After a build, at minimum:
   `LD_LIBRARY_PATH`. Don't remove it without testing playback in the built
   AppImage.
 - **`AppRun`** sets `VLC_PLUGIN_PATH`, `PYTHON_VLC_LIB_PATH`, and fontconfig
-  paths. `--no-plugins-cache` and `--ignore-config` are passed to the VLC
-  instance in `bandcamp_player/core/player.py` to keep startup fast and quiet.
+  paths. It removes empty and relative `LD_LIBRARY_PATH` entries. An empty
+  loader entry means the current directory. `--no-plugins-cache` and
+  `--ignore-config` are passed to the VLC instance in
+  `bandcamp_player/core/player.py` to keep startup fast and quiet.
 - **Build artifacts are gitignored** (`build/`, `dist/`, `*.AppImage`).
