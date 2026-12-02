@@ -1,19 +1,24 @@
 import os
+from importlib.metadata import PackageNotFoundError, version
 
 from PySide6.QtCore import QSettings, Qt, Signal
 from PySide6.QtGui import QAction, QCloseEvent, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
+    QDialog,
+    QDialogButtonBox,
     QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QMainWindow,
     QMenu,
+    QMessageBox,
     QPushButton,
     QSlider,
     QStackedWidget,
     QStyle,
     QSystemTrayIcon,
+    QTextBrowser,
     QVBoxLayout,
     QWidget,
 )
@@ -34,6 +39,11 @@ from bandcamp_player.ui.image_loader import ImageLoader
 from bandcamp_player.ui.views import ArtistDiscographyView, SearchResultsView, TracklistView
 
 _ASSETS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets")
+_PACKAGE_NOTICES = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "licenses",
+    "THIRD_PARTY_NOTICES.md",
+)
 
 
 def _format_ms(ms: int) -> str:
@@ -88,6 +98,7 @@ class MainWindow(QMainWindow):
 
         self._image_loader = ImageLoader(self)
         self._setup_ui()
+        self._setup_menu_bar()
         self._apply_styles()
         self._load_settings()
         self._setup_tray()
@@ -189,6 +200,79 @@ class MainWindow(QMainWindow):
         self._seek_back_shortcut = QShortcut("Ctrl+Left", self)
         self._seek_back_shortcut.setContext(Qt.ShortcutContext.ApplicationShortcut)
         self._seek_back_shortcut.activated.connect(lambda: self.seek_requested.emit(-5000))
+
+    def _setup_menu_bar(self):
+        help_menu = self.menuBar().addMenu("&Help")
+        self.license_action = QAction("Third-Party Licenses", self)
+        self.license_action.setObjectName("licenseNoticesAction")
+        self.license_action.triggered.connect(self._show_license_notices)
+        self.about_action = QAction("About Bandcamp Player", self)
+        self.about_action.triggered.connect(self._show_about)
+        help_menu.addAction(self.license_action)
+        help_menu.addSeparator()
+        help_menu.addAction(self.about_action)
+
+    def _find_notice_path(self) -> str:
+        candidates = [
+            os.environ.get("BANDCAMP_NOTICES_PATH", ""),
+            _PACKAGE_NOTICES,
+            os.path.join(
+                os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                "THIRD_PARTY_NOTICES.md",
+            ),
+        ]
+        for candidate in candidates:
+            if candidate and os.path.isfile(candidate):
+                return candidate
+        return ""
+
+    def _load_notice_text(self) -> str:
+        path = self._find_notice_path()
+        if not path:
+            return ""
+        try:
+            with open(path, encoding="utf-8") as notices:
+                return notices.read()
+        except OSError:
+            return ""
+
+    def _show_license_notices(self):
+        text = self._load_notice_text()
+        if not text:
+            QMessageBox.warning(
+                self,
+                "Third-Party Licenses",
+                "The license notice bundle is missing.",
+            )
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Third-Party Licenses")
+        dialog.resize(860, 640)
+        layout = QVBoxLayout(dialog)
+        browser = QTextBrowser(dialog)
+        browser.setOpenExternalLinks(True)
+        browser.setMarkdown(text)
+        layout.addWidget(browser)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, dialog)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        dialog.exec()
+
+    def _show_about(self):
+        try:
+            app_version = version("bandcamp-player")
+        except PackageNotFoundError:
+            app_version = "development"
+        QMessageBox.about(
+            self,
+            "About Bandcamp Player",
+            (
+                "<h3>Bandcamp Player</h3>"
+                f"<p>Version {app_version}</p>"
+                "<p>A Qt6 and libVLC player for Bandcamp.</p>"
+                "<p>MIT License. See Help &gt; Third-Party Licenses.</p>"
+            ),
+        )
 
     def _setup_search_bar(self, parent_layout):
         self.search_frame = QFrame()

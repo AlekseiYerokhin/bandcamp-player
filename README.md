@@ -42,6 +42,7 @@ sha256sum -c Bandcamp-Player-x86_64.AppImage.sha256
 - **Auto-advance** through an album, driven by libVLC end-of-track events (a failed track stops cleanly instead of skipping ahead)
 - **Visible errors** — loading views appear immediately, and failures stay visible with a Retry action
 - **MPRIS integration** — system media keys and desktop playback controls (Linux)
+- **License notices** — Help menu access to project, Python, Qt, VLC, FFmpeg, and native library notices
 - **Back navigation** that remembers whether you came from search or an artist page
 - **Single-file AppImage** — no installation, no system Python required
 
@@ -131,7 +132,12 @@ uv run --locked --extra dev packaging/build-appimage.sh
 # -> build/Bandcamp-Player-x86_64.AppImage
 ```
 
-The script runs PyInstaller, assembles an AppDir, bundles the VLC dependency closure, validates every VLC library dependency, and packages the result with `appimagetool`. It decodes an MP3 fixture through the bundled VLC libraries before packaging.
+The script runs PyInstaller, assembles an AppDir, bundles the VLC dependency closure, validates every VLC library dependency, collects license notices for every bundled native library, and packages the result with `appimagetool`. It decodes an MP3 fixture through the bundled VLC libraries before packaging.
+
+The notice bundle goes to `usr/share/doc/bandcamp-player/`.
+The release also attaches the third-party notices, source offer, and native library map.
+The app shows the notices from **Help > Third-Party Licenses**.
+License collection uses Debian package metadata, so the release build runs on Ubuntu.
 
 Tag builds run lint and tests, check the package version against the tag, and then create the release. A manual release requires an existing tag. A manual branch build creates only the AppImage artifact.
 
@@ -141,6 +147,7 @@ Tag builds run lint and tests, check the package version against the tag, and th
 ├── main.py                      # entry point
 ├── bandcamp_player/
 │   ├── assets/                 # window, tray, and AppImage icons
+│   ├── licenses/               # notices, source offer, common license texts
 │   ├── core/
 │   │   ├── bandcamp_api.py      # Qt-free Bandcamp API client
 │   │   ├── engine.py            # threaded data engine (Qt signals)
@@ -156,6 +163,7 @@ Tag builds run lint and tests, check the package version against the tag, and th
 │   ├── AppDir/                  # AppRun + .desktop
 │   ├── build-appimage.sh        # AppImage build script
 │   ├── check-version.py         # tag and package version check
+│   ├── collect-licenses.py      # native and Python notice collector
 │   └── smoke-audio.sh           # bundled VLC MP3 decode check
 ├── tests/                       # pytest suite and fixtures
 ├── uv.lock                      # locked Python dependency graph
