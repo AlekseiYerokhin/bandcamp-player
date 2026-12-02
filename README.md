@@ -93,6 +93,7 @@ sha256sum -c Bandcamp-Player-x86_64.AppImage.sha256
 - **PyInstaller hygiene.** Excluded bundled `libvlc`/FFmpeg/fontconfig copies that shadowed the AppImage's own libraries, and passed `--no-plugins-cache` / `--ignore-config` to libVLC for deterministic, quiet startup.
 - **Event-driven playback.** Track-end and stream errors come from libVLC events, not a polling timer — pausing near the end of a track no longer skips forward, and a broken stream stops cleanly instead of silently leaving the UI stuck on "playing".
 - **MPRIS on the session bus.** The player registers an `org.mpris.MediaPlayer2` service via `dbus-next` in a background asyncio thread, so system media keys and desktop applets control playback and show now-playing metadata.
+- **Safe AppRun library path.** The AppImage puts its `usr/lib` first. `AppRun` keeps only absolute, non-empty entries from an existing `LD_LIBRARY_PATH`, so the current directory cannot enter the loader path.
 
 ## Getting started
 
