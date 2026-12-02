@@ -4,6 +4,7 @@ HERE="$(dirname "$(readlink -f "${0}")")"
 export LD_LIBRARY_PATH="${HERE}/usr/lib:${LD_LIBRARY_PATH}"
 export VLC_PLUGIN_PATH="${HERE}/usr/lib/vlc/plugins"
 export PYTHON_VLC_LIB_PATH="${HERE}/usr/lib/libvlc.so.5"
+export BANDCAMP_NOTICES_PATH="${HERE}/usr/share/doc/bandcamp-player/THIRD_PARTY_NOTICES.md"
 export FONTCONFIG_PATH="/etc/fonts"
 export FONTCONFIG_FILE="/etc/fonts/fonts.conf"
 

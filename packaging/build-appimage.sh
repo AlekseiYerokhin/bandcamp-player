@@ -7,6 +7,8 @@ BUILD_DIR="${PROJECT_DIR}/build"
 APPDIR="${BUILD_DIR}/bandcamp-player.AppDir"
 ARCH="${ARCH:-x86_64}"
 APPIMAGE_NAME="Bandcamp-Player-${ARCH}.AppImage"
+NATIVE_SOURCE_MANIFEST="${BUILD_DIR}/native-library-sources.txt"
+PYTHON_BIN="${PYTHON_BIN:-python}"
 
 REQUIRED_VLC_PLUGINS=(
     "access/libhttp_plugin.so"
@@ -77,9 +79,11 @@ check_deps() {
     local missing=()
 
     command -v pyinstaller &>/dev/null || missing+=("pyinstaller")
+    command -v "$PYTHON_BIN" &>/dev/null || missing+=("$PYTHON_BIN")
     command -v wget &>/dev/null || command -v curl &>/dev/null || missing+=("wget or curl")
     command -v ldd &>/dev/null || missing+=("ldd")
     command -v readelf &>/dev/null || missing+=("readelf")
+    command -v dpkg-query &>/dev/null || missing+=("dpkg-query")
 
     if [ ${#missing[@]} -gt 0 ]; then
         err "Missing tools: ${missing[*]}\nInstall with: pip install pyinstaller"
@@ -161,6 +165,14 @@ copy_vlc_plugin() {
 
     mkdir -p "$(dirname "$destination")"
     cp -L "$source" "$destination" || err "Cannot copy VLC plugin: ${relative}"
+    record_native_source "usr/lib/vlc/plugins/${relative}" "$source"
+}
+
+record_native_source() {
+    local relative="$1"
+    local source
+    source="$(readlink -f "$2")"
+    printf '%s|%s\n' "$relative" "$source" >> "${NATIVE_SOURCE_MANIFEST}"
 }
 
 copy_vlc_plugins() {
@@ -201,6 +213,7 @@ bundle_vlc_library_closure() {
             copied[$name]="$path"
             cp -L "$path" "${APPDIR}/usr/lib/${name}" || \
                 err "Cannot bundle library: ${name} from ${path}"
+            record_native_source "usr/lib/${name}" "$path"
         done < <(ldd "$binary" 2>/dev/null || true)
     done < <(
         find "${APPDIR}/usr/lib" -maxdepth 1 -type f -name 'libvlc*.so*' -print0
@@ -232,6 +245,33 @@ validate_vlc_library_closure() {
     log "Validated ${checked} VLC library dependencies."
 }
 
+collect_license_notices() {
+    log "Collecting license notices..."
+    "$PYTHON_BIN" "${SCRIPT_DIR}/collect-licenses.py" \
+        --project "${PROJECT_DIR}" \
+        --appdir "${APPDIR}" \
+        --manifest "${NATIVE_SOURCE_MANIFEST}" || \
+        err "Cannot collect license notices."
+}
+
+validate_license_notices() {
+    log "Validating license notices..."
+    local docdir="${APPDIR}/usr/share/doc/bandcamp-player"
+
+    for file in LICENSE THIRD_PARTY_NOTICES.md SOURCE_OFFER.md \
+        PYTHON_PACKAGES.md NATIVE_LIBRARIES.md native-libraries.tsv; do
+        if [ ! -f "${docdir}/${file}" ]; then
+            err "Missing license notice file: ${file}"
+        fi
+    done
+
+    if [ -n "$(find "${docdir}/licenses" -type f -print -quit)" ]; then
+        log "License notices validated."
+        return
+    fi
+    err "No third-party license texts were collected."
+}
+
 build_appdir() {
     log "Building AppDir..."
 
@@ -241,17 +281,26 @@ build_appdir() {
     mkdir -p "${APPDIR}/usr/share/applications"
     mkdir -p "${APPDIR}/usr/share/icons/hicolor/256x256/apps"
 
+    : > "${NATIVE_SOURCE_MANIFEST}"
+
     cp "${PROJECT_DIR}/dist/bandcamp-player" "${APPDIR}/usr/bin/bandcamp-player"
     chmod +x "${APPDIR}/usr/bin/bandcamp-player"
 
-    find "${VLC_LIB_DIR}" -maxdepth 1 -name "libvlc.so*" -exec cp -L {} "${APPDIR}/usr/lib/" \;
+    local vlc_lib
+    while IFS= read -r -d '' vlc_lib; do
+        cp -L "$vlc_lib" "${APPDIR}/usr/lib/"
+        record_native_source "usr/lib/$(basename "$vlc_lib")" "$vlc_lib"
+    done < <(find "${VLC_LIB_DIR}" -maxdepth 1 -name "libvlc.so*" -print0)
     if [ -n "$VLC_CORE_LIB" ] && [ -f "$VLC_CORE_LIB" ]; then
         cp -L "$VLC_CORE_LIB" "${APPDIR}/usr/lib/"
+        record_native_source "usr/lib/$(basename "$VLC_CORE_LIB")" "$VLC_CORE_LIB"
     fi
 
     copy_vlc_plugins
     bundle_vlc_library_closure
     validate_vlc_library_closure
+    collect_license_notices
+    validate_license_notices
 
     if [ -f "${PROJECT_DIR}/bandcamp_player/assets/icon32.png" ]; then
         cp "${PROJECT_DIR}/bandcamp_player/assets/icon32.png" "${APPDIR}/bandcamp-player.png"

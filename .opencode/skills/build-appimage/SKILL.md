@@ -28,7 +28,10 @@ The script:
    `usr/lib/libvlc.so*`, required and optional VLC plugins, and the full
    non-system VLC library closure)
 3. validates every direct VLC library dependency in the AppDir
-4. packages it with `appimagetool`
+4. collects Python and native license notices and maps every bundled native
+   library to a source package
+5. validates the notice bundle
+6. packages it with `appimagetool`
 
 ## Verify
 
@@ -38,6 +41,9 @@ After a build, at minimum:
   decodes the MP3 fixture to valid WAV data.
 - `BANDCAMP_API_SMOKE=1 ./build/Bandcamp-Player-x86_64.AppImage` succeeds.
 - `./build/Bandcamp-Player-x86_64.AppImage` starts without errors.
+- `build/bandcamp-player.AppDir/usr/share/doc/bandcamp-player/` contains
+  `LICENSE`, `THIRD_PARTY_NOTICES.md`, `SOURCE_OFFER.md`,
+  `NATIVE_LIBRARIES.md`, and license texts.
 - A track actually plays audio (search → artist → album → play).
 
 ## Gotchas

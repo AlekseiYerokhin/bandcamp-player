@@ -34,7 +34,11 @@ where = ["."]
 include = ["bandcamp_player*"]
 
 [tool.setuptools.package-data]
-bandcamp_player = ["assets/*.png"]
+bandcamp_player = [
+    "assets/*.png",
+    "licenses/*.md",
+    "licenses/common/*.txt",
+]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

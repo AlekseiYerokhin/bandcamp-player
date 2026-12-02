@@ -80,7 +80,11 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Bandcamp-Player-AppImage
-          path: build/Bandcamp-Player-*.AppImage
+          path: |
+            build/Bandcamp-Player-*.AppImage
+            build/THIRD_PARTY_NOTICES.md
+            build/SOURCE_OFFER.md
+            build/NATIVE_LIBRARIES.md
 
       - name: Generate sha256 checksums
         run: |
@@ -96,5 +100,8 @@ jobs:
           files: |
             build/Bandcamp-Player-*.AppImage
             build/Bandcamp-Player-*.sha256
+            build/THIRD_PARTY_NOTICES.md
+            build/SOURCE_OFFER.md
+            build/NATIVE_LIBRARIES.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

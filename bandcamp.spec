@@ -10,6 +10,7 @@ a = Analysis(
     binaries=curl_cffi_binaries,
     datas=[
         ('bandcamp_player/assets', 'bandcamp_player/assets'),
+        ('bandcamp_player/licenses', 'bandcamp_player/licenses'),
         *curl_cffi_datas,
     ],
     hiddenimports=[
