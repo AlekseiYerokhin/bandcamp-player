@@ -1,4 +1,4 @@
-from PySide6.QtCore import QObject
+from PySide6.QtCore import QObject, QSettings
 
 from .bandcamp_api import BandcampAPI
 from .engine import BandcampEngine
@@ -25,6 +25,9 @@ class Controller(QObject):
         self._queue = PlaybackQueue()
         self._queue_album_key: tuple | None = None
         self._playing = False
+        self._restoring_session = False
+        self._restore_index = 0
+        self._resume_position_ms: int | None = None
         self._queue_refresh_id = 0
         self._pending_queue_refresh_id: int | None = None
         self._retried_track_key: tuple | None = None
@@ -71,11 +74,62 @@ class Controller(QObject):
             self.mpris.set_volume(volume / 100)
 
     def _on_window_closing(self):
+        self._save_session()
         self.engine.cleanup()
         self.player.cleanup()
 
+    def _save_session(self):
+        """Save the queue album, track index, and position for the next start."""
+        settings = QSettings()
+        album_key = self._queue_album_key or self._view_album_key
+        if album_key is None:
+            settings.remove("session")
+            settings.sync()
+            return
+        band_id, tralbum_id, tralbum_type = album_key
+        if band_id is None or tralbum_id is None:
+            return
+        index = self._queue.index if self._queue.index >= 0 else 0
+        position = self.player.get_time() if self._queue.index >= 0 else 0
+        settings.setValue("session/band_id", int(band_id))
+        settings.setValue("session/tralbum_id", int(tralbum_id))
+        settings.setValue("session/tralbum_type", str(tralbum_type))
+        settings.setValue("session/queue_index", int(index))
+        settings.setValue("session/position_ms", max(0, int(position)))
+        settings.sync()
+
+    def restore_session(self):
+        """Reopen the last album and queue. Stay paused."""
+        settings = QSettings()
+        band_id = settings.value("session/band_id")
+        tralbum_id = settings.value("session/tralbum_id")
+        if band_id is None or tralbum_id is None:
+            return
+        try:
+            band_id = int(band_id)
+            tralbum_id = int(tralbum_id)
+            index = int(settings.value("session/queue_index", 0))
+            position = int(settings.value("session/position_ms", 0))
+        except (TypeError, ValueError):
+            return
+        tralbum_type = str(settings.value("session/tralbum_type", "a"))
+        self._current_band_id = band_id
+        self._current_tralbum_id = tralbum_id
+        self._current_tralbum_type = tralbum_type
+        self._restore_index = max(0, index)
+        self._resume_position_ms = max(0, position)
+        navigation_id = self._begin_navigation()
+        self._restoring_session = True
+        self.engine.get_album_data(
+            band_id,
+            tralbum_id,
+            tralbum_type,
+            navigation_id=navigation_id,
+        )
+
     def _begin_navigation(self) -> int:
         self._navigation_id += 1
+        self._restoring_session = False
         return self._navigation_id
 
     def _is_current_navigation(self, navigation_id: int | None) -> bool:
@@ -179,8 +233,16 @@ class Controller(QObject):
         if not self._is_current_navigation(navigation_id):
             return
         if success:
+            if self._restoring_session:
+                self._restoring_session = False
+                self._restore_album(data)
+                return
             self._display_album(data)
         else:
+            if self._restoring_session:
+                self._restoring_session = False
+                self._resume_position_ms = None
+                QSettings().remove("session")
             self.window.show_tracklist_error(
                 error or "Failed to load album",
                 self._retry_album,
@@ -281,6 +343,38 @@ class Controller(QObject):
         self._nav_stack.append('album')
         self.window.show_tracklist()
 
+    def _restore_album(self, data: dict):
+        """Show the saved album and queue. Keep playback paused."""
+        self._display_album(data)
+        if not self._view_tracks:
+            self._resume_position_ms = None
+            return
+        index = min(self._restore_index, len(self._view_tracks) - 1)
+        album = {
+            'title': self._current_album_title,
+            'artist': self._current_artist,
+            'art_url': self._current_art_url,
+        }
+        self._queue.load(self._view_tracks, index, album=album)
+        self._queue_album_key = self._view_album_key
+        self.window.highlight_track(index)
+        track = self._queue.current()
+        if track is None:
+            self._resume_position_ms = None
+            return
+        position = self._resume_position_ms or 0
+        duration = int(track.get('duration', 0))
+        if duration > 0 and position >= duration:
+            position = 0
+        self._resume_position_ms = position
+        self.window.set_current_track(track['title'])
+        self.window.set_current_artist(self._current_artist)
+        self.window.set_time(position, duration)
+        if duration > 0:
+            self.window.set_progress(position, duration)
+        self._mpris_track_changed(track, playing=False)
+        self._update_mpris_navigation()
+
     def _display_artist_discography(self, data: dict):
         artist_name = data.get('name', 'Unknown Artist')
         self.window.set_artist_name(artist_name)
@@ -338,14 +432,15 @@ class Controller(QObject):
         self._queue_album_key = self._view_album_key
         self._play_current()
 
-    def _play_current(self):
+    def _play_current(self, start_ms: int | None = None):
+        self._resume_position_ms = None
         track = self._queue.current()
         if track is None:
             return
         if not track.get('url'):
             self.window.show_status("This track is not available for streaming")
             return
-        if self.player.load_and_play(track['url']) is False:
+        if self.player.load_and_play(track['url'], start_ms=start_ms) is False:
             self._on_playback_error()
             return
         self._playing = True
@@ -361,6 +456,9 @@ class Controller(QObject):
         self._update_mpris_navigation()
 
     def _start_or_resume(self):
+        if self._resume_position_ms is not None:
+            self._play_current(start_ms=self._resume_position_ms)
+            return
         if self._queue.current() is not None:
             if self.player.play() is False:
                 self._on_playback_error()
@@ -375,7 +473,7 @@ class Controller(QObject):
         elif self._view_tracks:
             self._play_track(0)
 
-    def _mpris_track_changed(self, track: dict):
+    def _mpris_track_changed(self, track: dict, playing: bool = True):
         if self.mpris is None:
             return
         album = self._queue.album
@@ -386,7 +484,7 @@ class Controller(QObject):
             duration_ms=track.get('duration', 0),
             art_url=album.get('art_url', self._current_art_url) or "",
         )
-        self.mpris.set_playback("Playing")
+        self.mpris.set_playback("Playing" if playing else "Paused")
 
     def _find_playable(self, step: int) -> int | None:
         index = self._queue.index + step

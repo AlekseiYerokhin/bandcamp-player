@@ -48,6 +48,7 @@ def main():
     window.show()
     window.raise_()
     window.activateWindow()
+    controller.restore_session()
 
     def handle_sigint(*args):
         controller.engine.cleanup()

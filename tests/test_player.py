@@ -180,3 +180,49 @@ def test_negative_position_is_ignored(audio_player):
     instance.player.time = 1200
     player._update_position()
     assert positions == [1200]
+
+
+def test_pending_seek_waits_for_length(audio_player):
+    player, instance, _event_type = audio_player
+    instance.player.length = 0
+
+    player.load_and_play("https://stream/1", start_ms=3000)
+    player._update_position()
+
+    assert instance.player.position is None
+    assert player._pending_seek_ms == 3000
+
+
+def test_pending_seek_applies_once(audio_player):
+    player, instance, _event_type = audio_player
+    instance.player.length = 10000
+
+    player.load_and_play("https://stream/1", start_ms=3000)
+    player._update_position()
+    assert instance.player.position == 0.3
+    assert player._pending_seek_ms is None
+
+    instance.player.position = None
+    player._update_position()
+    assert instance.player.position is None
+
+
+def test_pending_seek_is_clamped_near_the_end(audio_player):
+    player, instance, _event_type = audio_player
+    instance.player.length = 10000
+
+    player.load_and_play("https://stream/1", start_ms=99999)
+    player._update_position()
+
+    assert instance.player.position == 0.9
+    assert player._pending_seek_ms is None
+
+
+def test_no_pending_seek_does_not_seek(audio_player):
+    player, instance, _event_type = audio_player
+    instance.player.length = 10000
+
+    player.load_and_play("https://stream/1")
+    player._update_position()
+
+    assert instance.player.position is None
