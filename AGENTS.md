@@ -137,6 +137,10 @@ main.py -> Controller -> BandcampEngine -> BandcampAPI  (data, worker threads)
   still emits state 1 (UI shows "paused" but nothing plays). Reset
   `_current_track_index = -1` when the last track ends so Play restarts the
   album.
+- **libVLC cannot seek before it parses the media.** `set_position()` does
+  nothing while `get_length()` is 0. Session restore passes the saved position
+  to `load_and_play(start_ms=...)`. The player applies it on the first position
+  tick after the length is known.
 - **MPRIS `Quit` must reach `QApplication.quit()`** (via `window._quit_app`),
   not just emit the window's `closing` signal — that only runs cleanup.
 - **Never touch `QTimer` or widgets from non-GUI threads** (engine worker,
