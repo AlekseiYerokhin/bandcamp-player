@@ -1040,3 +1040,80 @@ def test_new_navigation_cancels_pending_restore(harness, session_settings):
     ctrl._on_album_clicked(3, 4, "a")
 
     assert ctrl._restoring_session is False
+
+
+# --- back navigation after restore ----------------------------------------
+
+def test_save_session_saves_navigation_context(harness, session_settings):
+    ctrl, _engine, _player, _win = harness
+    ctrl._on_search_requested("chamber")
+    ctrl._on_artist_clicked(4199458029)
+    ctrl._on_artist_data(
+        True,
+        {"name": "Chamber", "image_url": "", "albums": []},
+        "",
+        ctrl._navigation_id,
+    )
+    ctrl._on_album_clicked(4199458029, 609345249, "a")
+    ctrl._on_album_data(True, _two_track_album(), "", ctrl._navigation_id)
+
+    ctrl._save_session()
+
+    assert session_settings.value("session/nav_stack") == "search|artist|album"
+    assert session_settings.value("session/search_query") == "chamber"
+
+
+def test_restore_session_restores_navigation_context(harness, session_settings):
+    ctrl, _engine, _player, _win = harness
+    session_settings.setValue("session/band_id", 4199458029)
+    session_settings.setValue("session/tralbum_id", 609345249)
+    session_settings.setValue("session/nav_stack", "search,artist,album")
+    session_settings.setValue("session/search_query", "chamber")
+
+    ctrl.restore_session()
+    ctrl._on_album_data(True, _two_track_album(), "", ctrl._navigation_id)
+
+    assert ctrl._nav_stack == ["search", "artist", "album"]
+
+
+def test_back_from_restored_album_fetches_artist(harness, session_settings):
+    ctrl, engine, _player, _win = harness
+    session_settings.setValue("session/band_id", 4199458029)
+    session_settings.setValue("session/tralbum_id", 609345249)
+    session_settings.setValue("session/nav_stack", "search,artist,album")
+
+    ctrl.restore_session()
+    ctrl._on_album_data(True, _two_track_album(), "", ctrl._navigation_id)
+    ctrl._on_back()
+
+    assert engine.artist_calls == [4199458029]
+    assert ctrl._nav_stack == ["search", "artist"]
+
+
+def test_back_from_restored_album_reruns_search(harness, session_settings):
+    ctrl, engine, _player, _win = harness
+    session_settings.setValue("session/band_id", 4199458029)
+    session_settings.setValue("session/tralbum_id", 609345249)
+    session_settings.setValue("session/nav_stack", "search,album")
+    session_settings.setValue("session/search_query", "chamber")
+
+    ctrl.restore_session()
+    ctrl._on_album_data(True, _two_track_album(), "", ctrl._navigation_id)
+    ctrl._on_back()
+
+    assert engine.searches == ["chamber"]
+    assert ctrl._nav_stack == ["search"]
+
+
+def test_back_without_query_shows_placeholder(harness, session_settings):
+    ctrl, _engine, _player, win = harness
+    session_settings.setValue("session/band_id", 4199458029)
+    session_settings.setValue("session/tralbum_id", 609345249)
+    session_settings.setValue("session/nav_stack", "search,album")
+
+    ctrl.restore_session()
+    ctrl._on_album_data(True, _two_track_album(), "", ctrl._navigation_id)
+    ctrl._on_back()
+
+    label = win.search_view.content_layout.itemAt(0).widget()
+    assert "Search for artists" in label.text()
