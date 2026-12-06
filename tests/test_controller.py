@@ -66,6 +66,7 @@ class FakePlayer(QObject):
         super().__init__()
         self.volume = None
         self.url = None
+        self.start_ms = None
         self._playing = False
         self._time = 0
         self._length = 0
@@ -76,8 +77,9 @@ class FakePlayer(QObject):
     def set_volume(self, volume):
         self.volume = volume
 
-    def load_and_play(self, url):
+    def load_and_play(self, url, start_ms=None):
         self.url = url
+        self.start_ms = start_ms
         self._playing = self.load_result
         return self.load_result
 
@@ -918,3 +920,123 @@ def test_navigation_updates_mpris(harness):
     assert ctrl.mpris.nav == (True, False)
     ctrl._play_track(1)
     assert ctrl.mpris.nav == (False, True)
+
+
+# --- session restore ------------------------------------------------------
+
+@pytest.fixture
+def session_settings(tmp_path, monkeypatch):
+    from PySide6.QtCore import QSettings
+
+    import bandcamp_player.core.controller as controller_module
+
+    settings = QSettings(str(tmp_path / "session.ini"), QSettings.Format.IniFormat)
+    monkeypatch.setattr(controller_module, "QSettings", lambda: settings)
+    return settings
+
+
+def _two_track_album():
+    return {
+        "title": "A", "artist": "Chamber", "art_id": 1,
+        "tracks": [
+            {"title": "1", "duration": 10000, "url": "u1"},
+            {"title": "2", "duration": 10000, "url": "u2"},
+        ],
+    }
+
+
+def test_save_session_writes_queue_state(harness, session_settings):
+    ctrl, _engine, player, _win = harness
+    ctrl._on_album_clicked(4199458029, 609345249, "a")
+    ctrl._on_album_data(True, _two_track_album(), "")
+    ctrl._play_track(1)
+    player._time = 5000
+
+    ctrl._save_session()
+
+    assert int(session_settings.value("session/band_id")) == 4199458029
+    assert int(session_settings.value("session/tralbum_id")) == 609345249
+    assert session_settings.value("session/tralbum_type") == "a"
+    assert int(session_settings.value("session/queue_index")) == 1
+    assert int(session_settings.value("session/position_ms")) == 5000
+
+
+def test_restore_session_reopens_album_and_position(harness, session_settings):
+    ctrl, engine, player, win = harness
+    session_settings.setValue("session/band_id", 4199458029)
+    session_settings.setValue("session/tralbum_id", 609345249)
+    session_settings.setValue("session/tralbum_type", "a")
+    session_settings.setValue("session/queue_index", 1)
+    session_settings.setValue("session/position_ms", 5000)
+
+    ctrl.restore_session()
+    assert engine.album_calls == [(4199458029, 609345249, "a")]
+    assert ctrl._restoring_session is True
+
+    ctrl._on_album_data(True, _two_track_album(), "", ctrl._navigation_id)
+
+    assert ctrl._restoring_session is False
+    assert ctrl._queue.index == 1
+    assert ctrl._resume_position_ms == 5000
+    assert win.tracklist_layout.count() == 2
+    assert player.url is None
+
+    ctrl._on_play_pause_clicked()
+    assert player.url == "u2"
+    assert player.start_ms == 5000
+
+
+def test_restore_session_without_saved_state_does_nothing(harness, session_settings):
+    ctrl, engine, _player, _win = harness
+
+    ctrl.restore_session()
+
+    assert engine.album_calls == []
+    assert ctrl._restoring_session is False
+
+
+def test_restore_session_clamps_bad_values(harness, session_settings):
+    ctrl, _engine, _player, _win = harness
+    session_settings.setValue("session/band_id", 1)
+    session_settings.setValue("session/tralbum_id", 2)
+    session_settings.setValue("session/queue_index", 99)
+    session_settings.setValue("session/position_ms", 999999)
+
+    ctrl.restore_session()
+    ctrl._on_album_data(True, _two_track_album(), "", ctrl._navigation_id)
+
+    assert ctrl._queue.index == 1
+    assert ctrl._resume_position_ms == 0
+
+
+def test_save_session_without_album_clears_saved_state(harness, session_settings):
+    ctrl, _engine, _player, _win = harness
+    session_settings.setValue("session/band_id", 1)
+
+    ctrl._save_session()
+
+    assert session_settings.value("session/band_id") is None
+
+
+def test_restore_failure_clears_saved_state(harness, session_settings):
+    ctrl, _engine, _player, _win = harness
+    session_settings.setValue("session/band_id", 1)
+    session_settings.setValue("session/tralbum_id", 2)
+
+    ctrl.restore_session()
+    ctrl._on_album_data(False, {}, "HTTP 500", ctrl._navigation_id)
+
+    assert ctrl._restoring_session is False
+    assert ctrl._resume_position_ms is None
+    assert session_settings.value("session/band_id") is None
+
+
+def test_new_navigation_cancels_pending_restore(harness, session_settings):
+    ctrl, _engine, _player, _win = harness
+    session_settings.setValue("session/band_id", 1)
+    session_settings.setValue("session/tralbum_id", 2)
+
+    ctrl.restore_session()
+    ctrl._on_album_clicked(3, 4, "a")
+
+    assert ctrl._restoring_session is False

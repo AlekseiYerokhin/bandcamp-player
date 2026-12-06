@@ -377,7 +377,7 @@ def test_play_pause_click_drives_player(qtbot):
             self._playing = False
             self._time = 0
 
-        def load_and_play(self, url):
+        def load_and_play(self, url, start_ms=None):
             self._playing = True
             return True
 
