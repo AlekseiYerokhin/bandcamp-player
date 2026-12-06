@@ -141,6 +141,10 @@ main.py -> Controller -> BandcampEngine -> BandcampAPI  (data, worker threads)
   nothing while `get_length()` is not positive. It returns `-1` before parsing.
   Session restore passes the saved position to `load_and_play(start_ms=...)`.
   The player applies it on the first position tick after the length is known.
+- **`QSettings` returns comma-separated strings as a list on Linux.** Do not
+  call `str()` on a stored value and expect a string. Handle both `list` and
+  `str` when you read a settings value. The session nav stack uses `|` as the
+  separator to avoid this behavior.
 - **MPRIS `Quit` must reach `QApplication.quit()`** (via `window._quit_app`),
   not just emit the window's `closing` signal — that only runs cleanup.
 - **Never touch `QTimer` or widgets from non-GUI threads** (engine worker,

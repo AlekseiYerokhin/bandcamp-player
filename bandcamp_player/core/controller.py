@@ -28,6 +28,8 @@ class Controller(QObject):
         self._restoring_session = False
         self._restore_index = 0
         self._resume_position_ms: int | None = None
+        self._restore_nav_stack: list[str] | None = None
+        self._album_nav_stack: list[str] | None = None
         self._queue_refresh_id = 0
         self._pending_queue_refresh_id: int | None = None
         self._retried_track_key: tuple | None = None
@@ -96,6 +98,9 @@ class Controller(QObject):
         settings.setValue("session/tralbum_type", str(tralbum_type))
         settings.setValue("session/queue_index", int(index))
         settings.setValue("session/position_ms", max(0, int(position)))
+        nav_stack = self._album_nav_stack or ["search", "album"]
+        settings.setValue("session/nav_stack", "|".join(nav_stack))
+        settings.setValue("session/search_query", self._last_query)
         settings.sync()
 
     def restore_session(self):
@@ -113,6 +118,21 @@ class Controller(QObject):
         except (TypeError, ValueError):
             return
         tralbum_type = str(settings.value("session/tralbum_type", "a"))
+        raw_stack = settings.value("session/nav_stack", "")
+        if isinstance(raw_stack, list):
+            parts = [str(part) for part in raw_stack]
+        else:
+            parts = str(raw_stack or "").replace(",", "|").split("|")
+        stack = [part.strip() for part in parts if part.strip() in ("search", "artist", "album")]
+        if not stack or stack[0] != "search":
+            stack = ["search"]
+        if stack[-1] != "album":
+            stack.append("album")
+        self._restore_nav_stack = stack
+        raw_query = settings.value("session/search_query", "")
+        if isinstance(raw_query, list):
+            raw_query = ",".join(str(part) for part in raw_query)
+        self._last_query = str(raw_query or "")
         self._current_band_id = band_id
         self._current_tralbum_id = tralbum_id
         self._current_tralbum_type = tralbum_type
@@ -341,11 +361,15 @@ class Controller(QObject):
         self._view_album_key = (self._current_band_id, self._current_tralbum_id, self._current_tralbum_type)
         self.window.highlight_track(-1)
         self._nav_stack.append('album')
+        self._album_nav_stack = list(self._nav_stack)
         self.window.show_tracklist()
 
     def _restore_album(self, data: dict):
         """Show the saved album and queue. Keep playback paused."""
         self._display_album(data)
+        if self._restore_nav_stack:
+            self._nav_stack = list(self._restore_nav_stack)
+            self._album_nav_stack = list(self._nav_stack)
         if not self._view_tracks:
             self._resume_position_ms = None
             return
@@ -410,10 +434,18 @@ class Controller(QObject):
             self._nav_stack.pop()
         target = self._nav_stack[-1] if self._nav_stack else 'search'
         if target == 'artist':
-            self.window.show_artist_discography()
-        else:
-            self._nav_stack = ['search']
+            if self._current_band_id is not None:
+                self._on_artist_clicked(self._current_band_id)
+            else:
+                self.window.show_artist_discography()
+            return
+        self._nav_stack = ['search']
+        if any(self._search_results.values()):
             self.window.show_search_results()
+        elif self._last_query:
+            self._on_search_requested(self._last_query)
+        else:
+            self.window.show_search_placeholder("Search for artists, albums, or tracks")
 
     def _play_track(self, index: int):
         if not 0 <= index < len(self._view_tracks):
