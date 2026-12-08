@@ -21,9 +21,44 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=[
+        'PySide6.QtQuick',
+        'PySide6.QtQml',
+        'PySide6.QtPdf',
+        'PySide6.QtOpenGL',
+    ],
     noarchive=False,
 )
+
+_QT_UNUSED_LIBRARIES = {
+    'libQt6Quick.so.6',
+    'libQt6Qml.so.6',
+    'libQt6Pdf.so.6',
+    'libQt6QmlModels.so.6',
+    'libQt6QmlMeta.so.6',
+    'libQt6QmlWorkerScript.so.6',
+    'libQt6OpenGL.so.6',
+}
+_GTK_THEME_LIBRARIES = {
+    'libqgtk3.so',
+    'libgtk-3.so.0',
+    'libgdk-3.so.0',
+    'libpango-1.0.so.0',
+    'libgdk_pixbuf-2.0.so.0',
+    'libatk-bridge-2.0.so.0',
+    'libatk-1.0.so.0',
+    'libpangoft2-1.0.so.0',
+    'libpangocairo-1.0.so.0',
+    'libcairo-gobject.so.2',
+}
+a.binaries = [
+    binary for binary in a.binaries
+    if binary[0].rsplit('/', 1)[-1] not in _QT_UNUSED_LIBRARIES | _GTK_THEME_LIBRARIES
+]
+a.datas = [
+    data for data in a.datas
+    if '/translations/' not in data[0] or not data[0].endswith('.qm')
+]
 
 _STRIP_BINARIES = (
     'libvlc',

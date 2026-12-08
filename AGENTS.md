@@ -106,6 +106,9 @@ main.py -> Controller -> BandcampEngine -> BandcampAPI  (data, worker threads)
   `audio_filter/libaudio_format_plugin.so`. The build also bundles and
   validates the full non-system VLC library closure.
   `packaging/smoke-audio.sh` checks real MP3 decoding.
+- **Trim Qt, not required VLC plugins.** `bandcamp.spec` excludes unused
+  QtQuick/Qml/Pdf modules, GTK theme libraries, and Qt translations. Do not
+  remove required FFmpeg plugins to reduce size. They are decoding fallbacks.
 - **License notices are mandatory.** `packaging/collect-licenses.py` maps every
   bundled native library to a dpkg package and copies its copyright file.
   The build fails if a notice file is absent or a native library is unmapped.
